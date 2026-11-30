@@ -131,6 +131,26 @@ describeDb("shared layer against Postgres", () => {
     await pool.end();
   });
 
+  describe("search_fold", () => {
+    // MIGRATIONS.md §10: pg_restore runs with an empty search_path, and the restore drill of 30/11/2026
+    // stopped at CREATE INDEX employee_search_idx ... search_fold(...): 0001's body called unaccent()
+    // unqualified, so no backup of the database could be restored whole.
+    test("folds accents, and builds an index, with the empty search_path a restore runs under", async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL search_path = ''");
+        expect((await client.query("SELECT public.search_fold('Ñandú Café') AS f")).rows[0].f).toBe("nandu cafe");
+        await client.query("CREATE TABLE public.fold_restore_probe (name text)");
+        await client.query("INSERT INTO public.fold_restore_probe VALUES ('Adébáyọ̀ Ọlá')");
+        await client.query("CREATE INDEX fold_restore_probe_idx ON public.fold_restore_probe USING gin (public.search_fold(name) public.gin_trgm_ops)");
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    });
+  });
+
   describe("error reporter", () => {
     test("an error reported with no extra detail is recorded, not lost", async () => {
       const reporter = require("../../src/shared/observability/error-reporter");

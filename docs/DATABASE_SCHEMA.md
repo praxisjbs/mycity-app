@@ -32,6 +32,8 @@ the same reading of the migrations on every PR.
   `vector` (untrusted, created by `ops/provision/provision.sh` as the superuser first).
 - **Shared functions** (`0001`): `set_updated_at()` for every mutable table's trigger,
   `prevent_ledger_mutation()` for append-only tables, `search_fold()` for accent-folded search.
+  `search_fold()` calls `public.unaccent('public.unaccent', ...)` by schema and dictionary since
+  `0005`, so a restore (empty `search_path`) rebuilds the indexes on it (MIGRATIONS.md §10).
 
 ## 2 · The core every milestone builds on (M0)
 

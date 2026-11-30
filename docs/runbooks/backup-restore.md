@@ -141,6 +141,20 @@ there too (`sudo sed -i '/^User=root$/d' /etc/systemd/system/mycity-restore-dril
    reading a nightly with `sudo cat <dump> | ...` since the backups are root's.
 3. `sudo systemctl start mycity-api-prod mycity-worker-prod`; check `/api/health/ready`.
 
+**A dump taken before migration `0005_search_fold_restorable` reached its database** (every dump
+before 30/11/2026) holds `search_fold()` calling `unaccent()` unqualified, which `pg_restore`'s
+empty `search_path` cannot find: the data restores, but the indexes on `search_fold()` (staff,
+lead and partner search) fail to build and the restore ends with "errors ignored on restore". The
+restore drill, which stops at the first error, fails on it. Restore such a dump in three passes,
+with the function replaced between the first two (the same connection as step 2):
+
+```
+pg_restore --clean --if-exists --no-owner --section=pre-data -d <database> <dump>
+psql -d <database> -c "CREATE OR REPLACE FUNCTION public.search_fold(value text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS 'SELECT lower(public.unaccent(''public.unaccent''::regdictionary, coalesce(value, '''')))'"
+pg_restore --no-owner --section=data -d <database> <dump>
+pg_restore --no-owner --section=post-data -d <database> <dump>
+```
+
 **The media**, from a snapshot (owners and modes come back as they were):
 
 ```

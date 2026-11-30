@@ -32,6 +32,9 @@ code normally runs on the newer schema and nothing else is needed. If it cannot:
    ```
 3. `sudo systemctl start mycity-api-prod mycity-worker-prod`, then check `/api/health/ready`.
 
+A dump taken before migration `0005_search_fold_restorable` reached production restores its data
+but not the search indexes: restore it in the three passes of `docs/runbooks/backup-restore.md` §5.
+
 Anything written between that release and the restore is lost, so say so to MyCity before step 2.
 
 ## 3 · Hotfix
