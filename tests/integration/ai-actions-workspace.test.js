@@ -516,7 +516,10 @@ describeDb("Praxis AI's Workspace cards against the real migrations", () => {
     const step = await h.ask("ops", { question: "Add a step to it: confirm the count.", shows: ["cards"] });
     expect(step.body.card).toMatchObject({ action_key: "tasks.add_step", problems: {}, values: expect.objectContaining({ task_id: t.task_id }) });
     // An event the person made, by its title.
-    const made = await h.as("ops").post("/calendar").send({ title: "Badge pickup", event_type: "meeting", starts_at: "2026-11-27T10:00:00+01:00", ends_at: "2026-11-27T10:30:00+01:00" });
+    // Tomorrow, never a fixed day: Which Event offers events from today on (calendar.service eventChoices),
+    // and a fixed 27/11/2026 stopped being offered the day after (found 30/11/2026).
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const made = await h.as("ops").post("/calendar").send({ title: "Badge pickup", event_type: "meeting", starts_at: `${tomorrow}T10:00:00+01:00`, ends_at: `${tomorrow}T10:30:00+01:00` });
     script(say({ text: "Here it is.", action: { key: "calendar.edit", values: { location: "Front desk" }, suggested: false } }));
     const event = await h.ask("ops", { question: "Move the badge pickup to the front desk.", shows: ["cards"] });
     expect(event.body).toMatchObject({ content: "Which event is it?", card: null });
