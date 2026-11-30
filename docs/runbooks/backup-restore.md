@@ -116,6 +116,22 @@ PASSED in 3.4s
 For M11 (MILESTONES §16), run it in front of MyCity and keep the printed report; the history of
 every Sunday's run is in `drills.jsonl`.
 
+A run from a shell is not the Sunday run: the timer starts it inside its systemd unit, sandboxed.
+To prove that one, start the unit itself and read its line:
+
+```
+sudo systemctl start mycity-restore-drill
+sudo tail -n 1 /srv/mycity/backups/drills.jsonl | jq '{started_at, ok, restore_seconds, failures}'
+```
+
+**`spawnSync psql EPERM`** means the unit could not start `psql` as `postgres`. Every Sunday from
+18/10 to 29/11/2026 failed so, unseen with no alert channel set (`docs/runbooks/monitoring.md` §2),
+while runs from a shell passed: the unit said `User=root`, and with it the sandbox refused the
+switch to `postgres` (bisected on the server, 30/11/2026). The unit now has no `User=` line, root
+being the default. A server provisioned before then keeps its old unit until the line is removed
+there too (`sudo sed -i '/^User=root$/d' /etc/systemd/system/mycity-restore-drill.service`, then
+`sudo systemctl daemon-reload`).
+
 ## 5 · Restore for real
 
 **One environment's database** (anything written after the dump is lost; tell MyCity first):

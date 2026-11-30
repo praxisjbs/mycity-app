@@ -14,7 +14,9 @@ ConditionPathExists=/srv/mycity/bin/mycity-restore-drill
 
 [Service]
 Type=oneshot
-User=root
+# Root by default, with no User= line: with User=root set, the drill could not start psql as
+# postgres inside this sandbox (spawnSync psql EPERM), and every Sunday's run failed from 18/10 to
+# 29/11/2026 while a run from a shell passed (docs/runbooks/backup-restore.md §4).
 ExecStart=/srv/mycity/bin/mycity-restore-drill --env=prod
 TimeoutStartSec=4h
 Nice=10
