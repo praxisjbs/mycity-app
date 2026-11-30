@@ -4,7 +4,7 @@
 # Restores production's newest nightly dump into a scratch database, demands the row counts the
 # backup recorded, drops it, and appends the report to /srv/mycity/backups/drills.jsonl. It fails
 # (and alerts) when the newest nightly is over 36 hours old, so a backup that silently stopped
-# is found within a week.
+# is found within a week. --report mails a pass too, so its result reaches HEALTH_ALERT_TO either way.
 
 [Unit]
 Description=MyCity restore drill (newest nightly into a scratch database)
@@ -17,7 +17,7 @@ Type=oneshot
 # Root by default, with no User= line: with User=root set, the drill could not start psql as
 # postgres inside this sandbox (spawnSync psql EPERM), and every Sunday's run failed from 18/10 to
 # 29/11/2026 while a run from a shell passed (docs/runbooks/backup-restore.md §4).
-ExecStart=/srv/mycity/bin/mycity-restore-drill --env=prod
+ExecStart=/srv/mycity/bin/mycity-restore-drill --env=prod --report
 TimeoutStartSec=4h
 Nice=10
 IOSchedulingClass=idle

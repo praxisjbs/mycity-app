@@ -27,11 +27,17 @@
 #     OFFSITE_SSH_KEY=/root/.ssh/mycity-offsite            private key for it (this is the default)
 #     OFFSITE_PORT=22
 #
-# Every run writes backups/last-run.json. On any failure the run carries on with the rest, exits 1
-# (the unit shows as failed) and sends one alert through mycity-alert to production's channels
-# (ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS: src/shared/observability/alert.js).
+# Every run writes backups/last-run.json and tells production's people once, through mycity-alert
+# (src/shared/observability/alert.js). A night that passes mails its report by mail only:
+# HEALTH_ALERT_TO, copying HEALTH_ALERT_CC, never WhatsApp. On any failure the run carries on
+# with the rest, exits 1 (the unit shows as failed) and alerts every channel (that mail,
+# ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS), the report under the failure. The report names each
+# file, its size, checksum, tables and migrations, and carries no data: the dumps never go by mail
+# (docs/guides/system-health.md §6, The nightly report).
 #
-# The BK_* variables exist for the tests and nothing else.
+#   BK_REPORT_ONLY=/srv/mycity/backups/last-run.json mycity-backup    print a run's report, and stop
+#
+# The other BK_* variables exist for the tests and nothing else.
 
 set -uo pipefail
 umask 077
@@ -261,15 +267,58 @@ offsite() {
   fi
 }
 
-alert() { # text
+alert() { # subject text
   if [[ ! -f "$ALERT" ]]; then
     say "$ALERT is missing (re-run provisioning): nobody is told about this failure"
     return
   fi
-  say "$(node "$ALERT" --settings="$ROOT/prod/shared/.env" "$1" 2>&1)"
+  say "$(node "$ALERT" --settings="$ROOT/prod/shared/.env" --subject="$1" "$2" 2>&1)"
+}
+
+# The night's report: by mail only, never WhatsApp or the webhook.
+report() { # subject text
+  if [[ ! -f "$ALERT" ]]; then
+    say "$ALERT is missing (re-run provisioning): the night's report is not mailed"
+    return
+  fi
+  say "$(node "$ALERT" --settings="$ROOT/prod/shared/.env" --report --subject="$1" "$2" 2>&1)"
+}
+
+# A time as people in Lagos read it, day first.
+lagos() { # iso-time format
+  TZ=Africa/Lagos date -d "$1" "+$2"
+}
+
+# What a run record (last-run.json) says, for people: each file with its size, checksum, tables
+# and migrations, each media snapshot, the offsite copy and the failures. Never any of the data.
+report_text() { # run-record
+  local started
+  started="$(jq -r .started_at "$1")"
+  jq -r --arg host "$(hostname)" --arg when "$(lagos "$started" '%d/%m/%Y %H:%M')" '
+    def mb: ((. / 1048576 * 10 | round) / 10 | tostring) + " MB";
+    def counted($n; $word): "\($n) \($word)\(if $n == 1 then "" else "s" end)";
+    "MyCity backup \(if .ok then "OK" else "FAILED" end) on \($host), started \($when) Lagos time.",
+    "",
+    (.items[] | select(.kind == "database")
+      | "\(.env) database: \(.file), \(.bytes | mb), \(counted(.tables; "table")), migrations at \(.migration_head), \(.seconds) s",
+        "  sha256 \(.sha256)"),
+    (.items[] | select(.kind == "media") | "\(.env) media: \(.snapshot), \(counted(.files; "file"))"),
+    (if any(.items[]; .kind == "offsite") then
+       (.items[] | select(.kind == "offsite") | "offsite: copied to \(.target) in \(.seconds) s")
+     elif any(.failures[]; startswith("offsite:")) then empty
+     else "offsite: not set up; every copy is on this server only" end),
+    (.failures[] | "FAILED: \(.)"),
+    "",
+    "No data is in this mail: the files stay on the server (docs/runbooks/backup-restore.md)."
+  ' "$1"
 }
 
 # ---------------------------------------------------------------------------------------
+
+if [[ -n "${BK_REPORT_ONLY:-}" ]]; then
+  report_text "$BK_REPORT_ONLY"
+  exit $?
+fi
 
 [[ -d "$BACKUPS" ]] || {
   say "$BACKUPS does not exist; run ops/provision/provision.sh first"
@@ -293,10 +342,13 @@ if ((${#FAILURES[@]})); then ok=false; fi
   rm -f "$BACKUPS/.items.json" "$BACKUPS/.failures.json"
 }
 
+DAY="$(lagos "$STARTED" '%d/%m/%Y')"
 if [[ "$ok" == true ]]; then
   say "done: ${#ITEMS[@]} item(s) backed up"
+  report "MyCity backup OK · $DAY" "$(report_text "$BACKUPS/last-run.json")"
   exit 0
 fi
-alert "MyCity backup FAILED on $(hostname) at $STARTED: $(printf '%s; ' "${FAILURES[@]}")see journalctl -u mycity-backup"
+alert "MyCity backup FAILED · $DAY" \
+  "MyCity backup FAILED on $(hostname) at $STARTED: $(printf '%s; ' "${FAILURES[@]}")see journalctl -u mycity-backup"$'\n\n'"$(report_text "$BACKUPS/last-run.json")"
 say "finished with ${#FAILURES[@]} failure(s)"
 exit 1

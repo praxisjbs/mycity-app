@@ -218,7 +218,9 @@ Or run `sudo bash ops/provision/provision.sh` again, which is safe to repeat and
 Each one skips itself until a release carrying `scripts/ops/health-brief.js` is deployed.
 
 **Who it mails** is `HEALTH_ALERT_TO` and `HEALTH_ALERT_CC` in the environment's `.env`; left out,
-they are the addresses above. Set `HEALTH_ALERT_TO=` (empty) to stop an environment mailing.
+they are the addresses above. The same people get every alert (an error, a failed backup or drill)
+and the nightly backup report (`docs/runbooks/monitoring.md` §2, `backup-restore.md` §1). Set
+`HEALTH_ALERT_TO=` (empty) to stop an environment mailing any of them.
 
 **Checking it is alive:**
 

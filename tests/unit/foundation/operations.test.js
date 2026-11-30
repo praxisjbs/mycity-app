@@ -72,19 +72,162 @@ describe("alert sender", () => {
     expect(alert.summary(await alert.send("x", {}))).toBe("no alert channel set: nobody was told");
   });
 
-  test("the channels from an environment's .env", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycity-alert-"));
-    const file = path.join(dir, ".env");
-    fs.writeFileSync(file, `DB_NAME=x\nALERT_WEBHOOK_URL=\nALERT_WHATSAPP_URLS=${LINK} ${LINK2}\r\n`);
-    expect(alert.channelsFromFile(file)).toEqual({ webhook: "", whatsapp: `${LINK} ${LINK2}` });
-    expect(alert.channelsFromFile(path.join(dir, "none"))).toEqual({ webhook: "", whatsapp: "" });
+  test("mail: one message with a subject, counted as a channel; nobody to mail is skipped, a refusal reported", async () => {
+    const mails = [];
+    const mail = async (m) => {
+      mails.push(m);
+      return {};
+    };
+    const text = "MyCity backup FAILED on box at 2026-11-30T01:30:00Z: prod database: no DB_NAME";
+    expect(await alert.send(text, { mail })).toEqual({ sent: 1, failed: [], skipped: [] });
+    expect(mails).toEqual([{ subject: "MyCity backup FAILED on box at 2026-11-30T01:30:00Z", text }]);
+    await alert.send("ERROR · server · production\nboom", { mail, subject: "MyCity error: boom" });
+    expect(mails[1]).toEqual({ subject: "MyCity error: boom", text: "ERROR · server · production\nboom" });
+    expect(alert.subjectOf("ERROR · server · production\nboom")).toBe("MyCity ERROR · server · production");
+    expect(alert.subjectOf("x".repeat(300))).toHaveLength(100);
+
+    const nobody = await alert.send("x", { mail: async () => ({ skipped: "HEALTH_ALERT_TO is empty" }) });
+    expect(nobody).toEqual({ sent: 0, failed: [], skipped: ["mail: HEALTH_ALERT_TO is empty"] });
+    const refused = await alert.send("x", {
+      mail: async () => {
+        throw Object.assign(new Error("Invalid login: 535 Incorrect authentication data"), { code: "EAUTH" });
+      },
+    });
+    expect(refused).toEqual({ sent: 0, failed: ["mail: EAUTH"], skipped: [] });
+  });
+
+  test("at most 5 alert mails per 10 minutes from one process", async () => {
+    const mail = async () => ({});
+    const t0 = Date.parse("2026-11-30T09:00:00Z");
+    for (let i = 0; i < 5; i += 1) expect((await alert.send("x", { mail, now: t0 + i })).sent).toBe(1);
+    expect((await alert.send("x", { mail, now: t0 + 6 })).skipped).toEqual(["mail: more than 5 in 10 minutes"]);
+    expect((await alert.send("x", { mail, now: t0 + 10 * 60000 + 1 })).sent).toBe(1);
+  });
+
+  /** An environment on a server: its settings file, and a release whose alert-mail.js records what it was handed. */
+  function environment(settings) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "mycity-alert-"));
+    const file = path.join(root, "prod", "shared", ".env");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, settings);
+    const release = path.join(root, "prod", "current");
+    const got = path.join(root, "got.json");
+    const withRelease = () => {
+      const script = path.join(release, "src", "shared", "observability", "alert-mail.js");
+      fs.mkdirSync(path.dirname(script), { recursive: true });
+      fs.writeFileSync(
+        script,
+        `const fs = require("node:fs");
+         const text = fs.readFileSync(0, "utf8");
+         fs.writeFileSync(${JSON.stringify(got)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), mark: process.env.ALERT_TEST_MARK, leaked: process.env.ALERT_TEST_LEAK || null, text }));
+         const code = Number(process.env.ALERT_TEST_EXIT || 0);
+         process.stderr.write(code === 0 ? "alert-mail: mailed to 3 recipient(s)\\n" : code === 3 ? "alert-mail: HEALTH_ALERT_TO is empty\\n" : "alert-mail: not mailed: EAUTH\\n");
+         process.exit(code);`,
+      );
+    };
+    const handed = () => JSON.parse(fs.readFileSync(got, "utf8"));
+    const setting = (line) => fs.appendFileSync(file, `${line}\n`);
+    return { root, file, release, withRelease, handed, setting };
+  }
+
+  test("the channels from an environment's .env; its mail is handed to that environment's own release", async () => {
+    const env = environment(`# a comment line\nALERT_TEST_MARK=from-the-file#not-a-comment\nALERT_WEBHOOK_URL=\nALERT_WHATSAPP_URLS=${LINK} ${LINK2}\r\n`);
+    const channels = alert.channelsFromFile(env.file);
+    expect(channels).toEqual({ webhook: "", whatsapp: `${LINK} ${LINK2}`, mail: expect.any(Function) });
+    expect(alert.channelsFromFile(path.join(env.root, "none"))).toEqual({ webhook: "", whatsapp: "", mail: null });
+
+    // A release from before alert mail: nothing is mailed, and it says why.
+    expect(await channels.mail({ subject: "s", text: "t" })).toEqual({ skipped: "its release has no alert-mail.js yet" });
+
+    env.withRelease();
+    // Only the file's settings reach the release, never the rest of the tool's own environment.
+    process.env.ALERT_TEST_LEAK = "from-the-shell";
+    try {
+      expect(await channels.mail({ subject: "MyCity backup OK · 30/11/2026", text: "line 1\nline 2" })).toEqual({});
+    } finally {
+      delete process.env.ALERT_TEST_LEAK;
+    }
+    expect(env.handed()).toEqual({
+      argv: ["--subject=MyCity backup OK · 30/11/2026"],
+      cwd: fs.realpathSync(env.release),
+      mark: "from-the-file#not-a-comment",
+      leaked: null,
+      text: "line 1\nline 2",
+    });
+    env.setting("ALERT_TEST_EXIT=3");
+    expect(await channels.mail({ subject: "s", text: "t" })).toEqual({ skipped: "HEALTH_ALERT_TO is empty" });
+    env.setting("ALERT_TEST_EXIT=1");
+    await expect(channels.mail({ subject: "s", text: "t" })).rejects.toThrow("not mailed: EAUTH");
+  });
+
+  test("mycity-alert --report mails only, never WhatsApp or the webhook", () => {
+    const env = environment("ALERT_WEBHOOK_URL=https://127.0.0.1:9/hook\nALERT_WHATSAPP_URLS=https://127.0.0.1:9/send?text={text}\n");
+    env.withRelease();
+    const r = spawnSync(process.execPath, [ALERT, `--settings=${env.file}`, "--report", "--subject=MyCity backup OK · 30/11/2026", "all well"], { encoding: "utf8" });
+    expect(r.stdout.trim()).toBe("alert sent to 1 channel(s)");
+    expect(r.status).toBe(0);
+    expect(env.handed()).toMatchObject({ argv: ["--subject=MyCity backup OK · 30/11/2026"], text: "all well" });
+  });
+});
+
+describe("alert mail (src/shared/observability/alert-mail.js)", () => {
+  const { Readable } = require("node:stream");
+  const alertMail = require("../../../src/shared/observability/alert-mail");
+  const on = (APP_ENV, extra = {}) => ({
+    APP_ENV,
+    HEALTH_ALERT_TO: "intelligence@jbspraxis.com",
+    HEALTH_ALERT_CC: "tomblakeasaah@gmail.com, praxisjbs@gmail.com",
+    ...extra,
+  });
+
+  test("it mails the health watch's people, from staging and production only", async () => {
+    const sent = [];
+    const sendPlain = async (m) => {
+      sent.push(m);
+      return { message_id: "1" };
+    };
+    const msg = { subject: "MyCity backup FAILED", text: "prod database: no DB_NAME" };
+    expect(await alertMail.mailAlert(msg, { config: on("production"), sendPlain })).toEqual({ mailed: 3 });
+    expect(sent).toEqual([{ to: ["intelligence@jbspraxis.com"], cc: ["tomblakeasaah@gmail.com", "praxisjbs@gmail.com"], ...msg }]);
+    expect(await alertMail.mailAlert(msg, { config: on("staging", { HEALTH_ALERT_CC: "" }), sendPlain })).toEqual({ mailed: 1 });
+    expect(sent[1].cc).toBeUndefined();
+    for (const env of ["development", "test"]) {
+      expect(await alertMail.mailAlert(msg, { config: on(env), sendPlain })).toEqual({ skipped: `${env} never mails an alert` });
+      expect(alertMail.mails(on(env))).toBe(false);
+    }
+    expect(await alertMail.mailAlert(msg, { config: on("production", { HEALTH_ALERT_TO: " " }), sendPlain })).toEqual({ skipped: "HEALTH_ALERT_TO is empty" });
+    expect(alertMail.mails(on("production", { HEALTH_ALERT_TO: "" }))).toBe(false);
+    expect(alertMail.mails(on("production"))).toBe(true);
+    expect(sent).toHaveLength(2);
+  });
+
+  test("the command: --subject, the text on stdin, one line on stderr, and an exit code for each outcome", async () => {
+    const run = async (argv, input, deps) => {
+      const lines = [];
+      const code = await alertMail.main(argv, Readable.from([input]), { say: (l) => lines.push(l), ...deps });
+      return { code, lines };
+    };
+    const sent = [];
+    const sendPlain = async (m) => {
+      sent.push(m);
+      return {};
+    };
+    expect(await run(["--subject=MyCity backup OK"], "all well\n", { config: on("production"), sendPlain })).toEqual({ code: 0, lines: ["mailed to 3 recipient(s)"] });
+    expect(sent[0]).toMatchObject({ subject: "MyCity backup OK", text: "all well\n" });
+    expect(await run(["--subject=s"], "t", { config: on("production", { HEALTH_ALERT_TO: "" }), sendPlain })).toEqual({ code: 3, lines: ["HEALTH_ALERT_TO is empty"] });
+    const refusing = async () => {
+      throw Object.assign(new Error("Invalid login: 535"), { code: "EAUTH" });
+    };
+    expect(await run(["--subject=s"], "t", { config: on("production"), sendPlain: refusing })).toEqual({ code: 1, lines: ["not mailed: EAUTH"] });
+    expect((await run([], "t", { config: on("production"), sendPlain })).code).toBe(2);
+    expect(sent).toHaveLength(1);
   });
 });
 
 describe("restore drill", () => {
   test("arguments", () => {
-    expect(drill.parseArgs([])).toEqual({ env: "prod", dump: null, keep: false, json: false });
-    expect(drill.parseArgs(["--env=stg", "--dump=/x.dump", "--keep", "--json"])).toEqual({ env: "stg", dump: "/x.dump", keep: true, json: true });
+    expect(drill.parseArgs([])).toEqual({ env: "prod", dump: null, keep: false, json: false, report: false });
+    expect(drill.parseArgs(["--env=stg", "--dump=/x.dump", "--keep", "--json", "--report"])).toEqual({ env: "stg", dump: "/x.dump", keep: true, json: true, report: true });
     expect(() => drill.parseArgs(["--env=dev"])).toThrow(/unknown argument --env=dev/);
     expect(() => drill.parseArgs(["--keep=1"])).toThrow(/unknown argument/);
   });
@@ -121,6 +264,25 @@ describe("restore drill", () => {
     expect(text).toMatch(/ok {8}restored in 1s/);
     expect(text).toMatch(/public\.employee +5 +5 +6/);
     expect(text).toMatch(/PASSED in 2s$/);
+  });
+
+  test("the mailed result leaves the table out, and its subject says the outcome and the day in Lagos", () => {
+    const report = {
+      env: "prod", started_at: "2026-12-06T03:00:04Z", dump: "/b/nightly.dump", bytes: 10, passed: ["restored in 1s"],
+      failures: [], tables: [{ table: "public.employee", recorded: 5, restored: 5, live: 6 }], ok: true, seconds: 2,
+    };
+    const text = drill.printReport(report, { tables: false });
+    expect(text).toMatch(/ok {8}restored in 1s/);
+    expect(text).not.toMatch(/public\.employee/);
+    expect(text).toMatch(/PASSED in 2s$/);
+    expect(drill.subjectOf(report)).toBe("MyCity restore drill PASSED · prod · 06/12/2026");
+    expect(drill.subjectOf({ ...report, env: "stg", ok: false, started_at: "2026-12-05T23:30:00Z" })).toBe("MyCity restore drill FAILED · stg · 06/12/2026");
+  });
+
+  test("Sunday's unit mails its result, and stays root by default", () => {
+    const unit = fs.readFileSync(path.join(ROOT, "ops", "systemd", "mycity-restore-drill.service"), "utf8");
+    expect(unit).toMatch(/^ExecStart=\/srv\/mycity\/bin\/mycity-restore-drill --env=prod --report$/m);
+    expect(unit).not.toMatch(/^User=/m);
   });
 });
 
@@ -227,6 +389,73 @@ const tools = process.platform !== "win32" && ["bash", "jq", "rsync"].every((t) 
     const latest = fs.readdirSync(media).sort();
     const [a, b] = latest.slice(-2).map((d) => fs.statSync(path.join(media, d, "docs", "a.pdf")).ino);
     expect(a).toBe(b);
+  });
+
+  /** A stand-in for mycity-alert that keeps what it was given. */
+  function fakeAlert(root) {
+    const file = path.join(root, "fake-alert.js");
+    const got = path.join(root, "alert.json");
+    fs.writeFileSync(file, `require("node:fs").writeFileSync(${JSON.stringify(got)}, JSON.stringify(process.argv.slice(2))); console.log("alert sent to 1 channel(s)");`);
+    return { file, argv: () => JSON.parse(fs.readFileSync(got, "utf8")) };
+  }
+  const DAY = "\\d\\d/\\d\\d/\\d{4}";
+
+  test("a night that passes mails its report: mail only, never WhatsApp", () => {
+    const root = server();
+    const fake = fakeAlert(root);
+    const r = run(root, { BK_ENVS: " ", BK_ALERT: fake.file });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/alert sent to 1 channel\(s\)/);
+    const [settings, mode, subject, text, ...rest] = fake.argv();
+    expect(settings).toBe(`--settings=${path.join(root, "prod", "shared", ".env")}`);
+    expect(mode).toBe("--report");
+    expect(subject).toMatch(new RegExp(`^--subject=MyCity backup OK · ${DAY}$`));
+    expect(text).toMatch(new RegExp(`^MyCity backup OK on .+, started ${DAY} \\d\\d:\\d\\d Lagos time\\.\\n`));
+    expect(text).toContain("offsite: not set up; every copy is on this server only");
+    expect(rest).toEqual([]);
+  });
+
+  test("a night that fails alerts every channel, the report under the failure", () => {
+    const root = server();
+    const fake = fakeAlert(root);
+    const r = run(root, { BK_ENVS: "prod", BK_ALERT: fake.file });
+    expect(r.status).toBe(1);
+    const [, subject, text, ...rest] = fake.argv();
+    expect(subject).toMatch(new RegExp(`^--subject=MyCity backup FAILED · ${DAY}$`));
+    expect(text).toMatch(/^MyCity backup FAILED on .+: prod database: no DB_NAME/);
+    expect(text).toMatch(/\n\nMyCity backup FAILED on .+, started /);
+    expect(text).toMatch(/\nprod media: media\/\d{8}T\d{6}Z, 1 file\n/);
+    expect(text).toMatch(/\nFAILED: prod database: no DB_NAME/);
+    expect(rest).toEqual([]);
+  });
+
+  test("the report names each file, its size, checksum, tables and migrations, and carries no data", () => {
+    const root = server();
+    const record = path.join(root, "last-run.json");
+    const sha = "ab".repeat(32);
+    fs.writeFileSync(record, JSON.stringify({
+      ok: true, started_at: "2026-11-30T01:30:04Z", finished_at: "2026-11-30T01:31:30Z", failures: [],
+      items: [
+        { kind: "database", env: "prod", database: "mycity_prod", file: "nightly-20261130T013004Z.dump", sha256: sha, bytes: 66559303, migration_head: "9291_seed_ai_models", release: "35a09e0", taken_at: "2026-11-30T01:30:04Z", seconds: 41, tables: 292 },
+        { kind: "media", env: "prod", snapshot: "media/20261130T013004Z", files: 0, seconds: 0 },
+        { kind: "media", env: "stg", snapshot: "media/20261130T013004Z", files: 322, seconds: 1 },
+        { kind: "offsite", target: "mycity-offsite@203.0.113.10:mycity-backups/", seconds: 12 },
+      ],
+    }));
+    const r = run(root, { BK_REPORT_ONLY: record });
+    expect(r.status).toBe(0);
+    expect(r.stdout.split("\n").slice(1)).toEqual([
+      "",
+      "prod database: nightly-20261130T013004Z.dump, 63.5 MB, 292 tables, migrations at 9291_seed_ai_models, 41 s",
+      `  sha256 ${sha}`,
+      "prod media: media/20261130T013004Z, 0 files",
+      "stg media: media/20261130T013004Z, 322 files",
+      "offsite: copied to mycity-offsite@203.0.113.10:mycity-backups/ in 12 s",
+      "",
+      "No data is in this mail: the files stay on the server (docs/runbooks/backup-restore.md).",
+      "",
+    ]);
+    expect(r.stdout.split("\n")[0]).toMatch(/^MyCity backup OK on .+, started 30\/11\/2026 02:30 Lagos time\.$/);
   });
 
   test("no backups folder: it says to provision first", () => {

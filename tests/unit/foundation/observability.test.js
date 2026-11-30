@@ -51,6 +51,26 @@ describe("error reporter", () => {
     expect(second.reason).toBe("deduped");
   });
 
+  test("on staging and production an error alert also mails the health watch's people", async () => {
+    const alertMail = require("../../../src/shared/observability/alert-mail");
+    const sent = [];
+    const mails = jest.spyOn(alertMail, "mails").mockReturnValue(true);
+    const mailAlert = jest.spyOn(alertMail, "mailAlert").mockImplementation(async (m) => {
+      sent.push(m);
+      return { mailed: 3 };
+    });
+    try {
+      const r = await reporter.report(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { origin: "server", severity: "error", route: "GET /api/v1/things" });
+      expect(r.alerted).toBe(true);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].subject).toBe("MyCity error · server · test: connect ECONNREFUSED 127.0.0.1:5432");
+      expect(sent[0].text).toContain("at: GET /api/v1/things");
+    } finally {
+      mails.mockRestore();
+      mailAlert.mockRestore();
+    }
+  });
+
   test("a missing error_event table is reported once and then left alone", async () => {
     reporter.__reset({ query: async () => { const e = new Error("relation does not exist"); e.code = "42P01"; throw e; } });
     reporter.report(new Error("a"), { severity: "notice" });

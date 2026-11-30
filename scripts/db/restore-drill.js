@@ -9,6 +9,7 @@
  *   sudo mycity-restore-drill --dump=<file>    any dump (a pre-deploy one, a copy brought back)
  *        --keep                                leave the scratch database for a look; drop it after
  *        --json                                print the report as JSON
+ *        --report                              mail the result when it passes too (Sunday's unit)
  *
  * Installed root-owned at /srv/mycity/bin/mycity-restore-drill by ops/provision/provision.sh and
  * run as root by mycity-restore-drill.service every Sunday (mycity-restore-drill.timer). It uses
@@ -28,7 +29,10 @@
  *      dump with no record (a pre-deploy one, --dump) is restored and listed, not compared;
  *   5. drops the scratch database, appends the report to backups/drills.jsonl, and exits 0 when
  *      every check passed. On a failure it exits 1 and alerts production's channels through
- *      mycity-alert (ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS: src/shared/observability/alert.js).
+ *      mycity-alert (mail to HEALTH_ALERT_TO, ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS:
+ *      src/shared/observability/alert.js), the report without its table under the failure. With
+ *      --report a pass is mailed too, by mail only, so Sunday's result reaches the people the health
+ *      watch mails whichever way it went (docs/guides/system-health.md §6, The nightly report).
  *
  * The DRILL_* environment variables exist for the tests.
  */
@@ -46,7 +50,7 @@ const ENVS = new Set(["prod", "stg"]);
 
 /** --name=value and --flag arguments. */
 function parseArgs(argv) {
-  const out = { env: "prod", dump: null, keep: false, json: false };
+  const out = { env: "prod", dump: null, keep: false, json: false, report: false };
   for (const a of argv) {
     const m = /^--([a-z]+)(?:=(.*))?$/.exec(a);
     if (!m) throw new Error(`unknown argument ${a}`);
@@ -55,9 +59,10 @@ function parseArgs(argv) {
     else if (k === "dump" && v) out.dump = v;
     else if (k === "keep" && v === undefined) out.keep = true;
     else if (k === "json" && v === undefined) out.json = true;
+    else if (k === "report" && v === undefined) out.report = true;
     else
       throw new Error(
-        `unknown argument ${a} (use --env=prod|stg, --dump=<file>, --keep, --json)`,
+        `unknown argument ${a} (use --env=prod|stg, --dump=<file>, --keep, --json, --report)`,
       );
   }
   return out;
@@ -241,15 +246,44 @@ function alertSender() {
   return null;
 }
 
-async function alert(text) {
+/**
+ * Tell production's channels: every one for a failure, mail only for a pass (`report`). An
+ * alert sender from before mail (provisioning not re-run) has no mail channel: a pass then
+ * reaches nobody, and the summary says so.
+ */
+async function alert(text, { subject, report = false } = {}) {
   const sender = alertSender();
   if (!sender)
     return "mycity-alert is missing (re-run provisioning): nobody was told";
+  const channels = sender.channelsFromFile(
+    path.join(ROOT, "prod", "shared", ".env"),
+  );
   const r = await sender.send(
     text,
-    sender.channelsFromFile(path.join(ROOT, "prod", "shared", ".env")),
+    report ? { mail: channels.mail, subject } : { ...channels, subject },
   );
   return sender.summary(r);
+}
+
+/**
+ * The day in Lagos, day first. The drill runs alone from /srv/mycity/bin, with no release beside
+ * it, so it reads the parts itself rather than through src/shared/time/day-first.js.
+ */
+function lagosDay(iso) {
+  // @date-format:parts the Lagos day's named parts, read to be put day first below
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(new Date(iso));
+  const part = (type) => parts.find((p) => p.type === type).value;
+  return `${part("day")}/${part("month")}/${part("year")}`;
+}
+
+/** The mail's subject: the outcome, the environment and the day. */
+function subjectOf(r) {
+  return `MyCity restore drill ${r.ok ? "PASSED" : "FAILED"} · ${r.env} · ${lagosDay(r.started_at)}`;
 }
 
 /** The drill. Returns the report; throws nothing a caller has to catch. */
@@ -389,7 +423,8 @@ function drill(opts, now = new Date()) {
   return report;
 }
 
-function printReport(r) {
+/** The report as printed; without its table (`tables: false`) for a mail. */
+function printReport(r, { tables = true } = {}) {
   const lines = [
     `Restore drill · ${r.env} · ${r.started_at}`,
     `dump      ${r.dump || "none"}${r.bytes ? ` (${r.bytes} bytes)` : ""}`,
@@ -397,7 +432,7 @@ function printReport(r) {
     ...(r.notes || []).map((s) => `note      ${s}`),
     ...r.failures.map((s) => `FAILED    ${s}`),
   ];
-  if (r.tables.length) {
+  if (tables && r.tables.length) {
     const cell = (v, w) => String(v ?? "-").padStart(w);
     lines.push(
       "",
@@ -438,14 +473,20 @@ async function main() {
   } catch (err) {
     console.error(`restore-drill: the report was not saved (${err.message})`);
   }
+  const summary = printReport(report, { tables: false });
   if (!report.ok) {
     console.error(
       await alert(
-        `MyCity restore drill FAILED (${report.env}): ${report.failures.join("; ")}. See journalctl -u mycity-restore-drill`,
+        `MyCity restore drill FAILED (${report.env}): ${report.failures.join("; ")}. See journalctl -u mycity-restore-drill\n\n${summary}`,
+        { subject: subjectOf(report) },
       ),
     );
     process.exit(1);
   }
+  if (opts.report)
+    console.error(
+      await alert(summary, { subject: subjectOf(report), report: true }),
+    );
 }
 
 if (require.main === module) main();
@@ -457,5 +498,6 @@ module.exports = {
   compareTables,
   valueIn,
   printReport,
+  subjectOf,
   MAX_AGE_HOURS,
 };

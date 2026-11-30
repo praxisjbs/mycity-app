@@ -7,7 +7,8 @@
  *
  * Every report is scrubbed (observability/scrub.js), written to `error_event`,
  * and logged. Severities `fatal` and `error` (the 5xx class) are also sent to the alert
- * channels (observability/alert.js: ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS); `warning` and `notice` (4xx, validation) are recorded and
+ * channels (observability/alert.js: mail to HEALTH_ALERT_TO from staging and production through
+ * observability/alert-mail.js, ALERT_WEBHOOK_URL, ALERT_WHATSAPP_URLS); `warning` and `notice` (4xx, validation) are recorded and
  * counted but never alert, so the channel stays worth reading
  * (SYSTEM_ARCHITECTURE §11).
  *
@@ -30,6 +31,7 @@ const requestContext = require("../../config/request-context");
 const { scrub, scrubObject } = require("./scrub");
 const metrics = require("./metrics");
 const alert = require("./alert");
+const alertMail = require("./alert-mail");
 
 const ALERT_SEVERITIES = new Set(["fatal", "error"]);
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
@@ -113,11 +115,20 @@ function alertText(p) {
     .join("\n");
 }
 
+/** The mail's subject: what broke, where, in one line. */
+function alertSubject(p) {
+  const first = String(p.message || "").split("\n")[0];
+  return `MyCity ${p.severity} · ${p.origin} · ${config.APP_ENV}: ${first}`.slice(0, 120);
+}
+
 async function postAlert(payload) {
-  if (!config.ALERT_WEBHOOK_URL && !config.ALERT_WHATSAPP_URLS) return false;
+  const mail = alertMail.mails(config) ? (m) => alertMail.mailAlert(m) : null;
+  if (!config.ALERT_WEBHOOK_URL && !config.ALERT_WHATSAPP_URLS && !mail) return false;
   const r = await alert.send(alertText(payload), {
     webhook: config.ALERT_WEBHOOK_URL,
     whatsapp: config.ALERT_WHATSAPP_URLS,
+    mail,
+    subject: alertSubject(payload),
   });
   if (r.failed.length || r.skipped.length)
     logger.warn(
