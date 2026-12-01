@@ -35,6 +35,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const { execFile } = require("node:child_process");
+const { addresses } = require("../../src/shared/observability/alert-mail");
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -221,12 +222,6 @@ function afterMail(state, kind, red, now) {
   if (kind === "clear") return { ...state, mailed: null, down_since: null };
   return { ...state, mailed: { keys: [...new Set(red.map((r) => r.key))].sort(), labels: red.map((r) => r.label), at: now } };
 }
-
-const addresses = (v) =>
-  String(v || "")
-    .split(/[\s,;]+/)
-    .map((a) => a.trim())
-    .filter(Boolean);
 
 /** Subject and body of one mail. Plain text: it may be read on a phone, and the brief is attached. */
 function mailOf(kind, { red, state, config, server, now }) {

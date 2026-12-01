@@ -555,7 +555,8 @@ async function plainSender() {
 /**
  * Send a plain-text message with no template and no database: the one sender for mail
  * that must go out when the database itself may be down, which is the server's health
- * watch (scripts/ops/health-brief.js) and nothing else. The system sender saved on Settings ·
+ * watch (scripts/ops/health-brief.js) and the alerts (shared/observability/alert-mail.js),
+ * and nothing else. The system sender saved on Settings ·
  * Integrations when the database answers, else the server file's SMTP_* and MAIL_* lines,
  * which is why those stay in the file (docs/guides/integrations.md §6.2). Its own connection,
  * closed after; the same route check and pacing as send() (without Redis, pacing counts in

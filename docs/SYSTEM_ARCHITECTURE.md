@@ -439,8 +439,12 @@ seed guard.
 - **Uptime.** `ops/monitoring/uptime-probe.js` from outside the server (`.github/workflows/uptime.yml`
   every 10 minutes): both production hosts over HTTPS, `/api/health/ready`, the environment header
   and the certificate's days left. Errors, backup, drill and probe all alert through one sender
-  (`shared/observability/alert.js`): WhatsApp links per person (`ALERT_WHATSAPP_URLS`) and/or a
-  chat webhook (`ALERT_WEBHOOK_URL`).
+  (`shared/observability/alert.js`): mail to `HEALTH_ALERT_TO` from staging and production
+  (`shared/observability/alert-mail.js`, through the system sender; the server's tools hand it to
+  the environment's release), WhatsApp links per person (`ALERT_WHATSAPP_URLS`) and/or a chat
+  webhook (`ALERT_WEBHOOK_URL`). The probe runs in GitHub with no mailer, so only the last two
+  carry it. The backup also mails a nightly report and the drill its Sunday result, with no data
+  in either (JBS Praxis, 30/11/2026).
 - **Health watch.** `mycity-health-watch-<env>.timer` every 5 minutes on the server
   (`scripts/ops/health-brief.js --watch`): reads the readiness checks without needing the API, the
   database or Redis, and mails the Status brief to `HEALTH_ALERT_TO` when something is down

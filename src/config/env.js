@@ -663,7 +663,7 @@ const ENTRIES = [
     str("intelligence@jbspraxis.com"),
     {
       group: "Observability",
-      doc: "Who the server's health watch mails the Status brief to when something is down (scripts/ops/health-brief.js, docs/runbooks/system-health.md). Addresses separated by commas or spaces. Empty: it mails nobody.",
+      doc: "Who the server's health watch mails the Status brief to when something is down (scripts/ops/health-brief.js, docs/runbooks/system-health.md), and who every alert and the nightly backup report mail on staging and production (shared/observability/alert-mail.js). Addresses separated by commas or spaces. Empty: this environment mails nobody.",
     },
   ],
   [
@@ -671,7 +671,7 @@ const ENTRIES = [
     str("tomblakeasaah@gmail.com, praxisjbs@gmail.com"),
     {
       group: "Observability",
-      doc: "Who the health watch copies on that mail. Addresses separated by commas or spaces.",
+      doc: "Who the health watch, the alerts and the backup report copy. Addresses separated by commas or spaces.",
     },
   ],
   [

@@ -206,6 +206,12 @@ plus round-trip and command-line tests in `tests/integration/worker.test.js` and
   (installed as `/srv/mycity/bin/mycity-alert`) and the probe: `ALERT_WHATSAPP_URLS` (per-person
   gateway links with `{text}`; CallMeBot free, TextMeBot if CallMeBot is full) and/or
   `ALERT_WEBHOOK_URL`. Cut to 900 characters, 5 per person per 10 minutes, links never printed.
+  Since 30/11/2026 (JBS Praxis: no channel was ever set on production, and 7 failed drills told
+  nobody) it also mails `HEALTH_ALERT_TO`, copying `HEALTH_ALERT_CC`, from staging and production,
+  with nothing to set: `src/shared/observability/alert-mail.js` through the system sender; the
+  backup and drill hand the mail to the environment's own release. The backup mails a nightly
+  report and the drill its Sunday result, neither with any data. Needs a provisioning re-run once
+  production runs a release with it.
 - `provision.sh` installs the two tools and the four timer files, enables the timers, writes
   `/etc/mycity/backup.env` once. Needs a provisioning re-run on the server.
 - Runbooks rewritten or written: `backup-restore.md`, `monitoring.md` (also the three lines

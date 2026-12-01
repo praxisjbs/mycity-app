@@ -52,12 +52,20 @@ alerts; other 4xx answers are only logged. The same fault is alerted once per fi
 20 alerts a minute, so the channel stays worth reading. The nightly backup, the restore drill and
 the uptime probe (§5) alert through the same channels, so there is one place to watch.
 
-**The channels** (`src/shared/observability/alert.js`), either or both:
+**The channels** (`src/shared/observability/alert.js`), any or all:
 
 | Setting | What it holds |
 |---|---|
-| `ALERT_WHATSAPP_URLS` | One WhatsApp link per person, separated by spaces. Each is a gateway's send link with `{text}` where the message goes. The team uses this one |
-| `ALERT_WEBHOOK_URL` | A Slack or Google Chat incoming webhook, if the team ever moves to one |
+| `HEALTH_ALERT_TO`, `HEALTH_ALERT_CC` | Mail: the people the health watch mails (`docs/runbooks/system-health.md` §7.3), set by default, so there is nothing to set up. Addresses separated by commas or spaces; empty `HEALTH_ALERT_TO` stops the environment mailing. Staging and production only, through the system sender (`src/shared/observability/alert-mail.js`). The team uses this one (JBS Praxis, 30/11/2026) |
+| `ALERT_WHATSAPP_URLS` | One WhatsApp link per person, separated by spaces. Each is a gateway's send link with `{text}` where the message goes. Optional |
+| `ALERT_WEBHOOK_URL` | A Slack or Google Chat incoming webhook. Optional |
+
+Mail needs no secret of its own: it goes through the system sender (Settings · Integrations, or the
+server file's `SMTP_*`), at most 5 alert mails from one process in 10 minutes, so a burst of faults
+cannot use up the mailbox's hourly limit that payslips share. The subject says what broke and where
+(`MyCity error · server · production: ...`, `MyCity backup FAILED · 30/11/2026`); staging's start
+`[STAGING]`. It cannot tell anyone that the whole server is down, nor that the mail server is:
+the uptime probe (§5) runs in GitHub with no mailer, so only WhatsApp or the webhook carries that.
 
 WhatsApp has no webhook for groups, so each person gets the alerts in their own WhatsApp, from the
 gateway's number. A message is cut to 900 characters, and at most 5 go to a person in 10 minutes
@@ -94,7 +102,15 @@ Test from the server, without breaking anything:
 sudo node /srv/mycity/bin/mycity-alert --settings=/srv/mycity/prod/shared/.env "MyCity alert test"
 ```
 
-It prints `alert sent to 2 channel(s)` (one per link) and the message arrives. Without any channel
+It prints `alert sent to N channel(s)`, one for the mail and one per WhatsApp link, and the message
+arrives. Mail only, the way the nightly report goes:
+
+```
+sudo node /srv/mycity/bin/mycity-alert --settings=/srv/mycity/prod/shared/.env --report --subject="MyCity alert test" "Mail only"
+```
+
+`skipped: mail: its release has no alert-mail.js yet` means production's release is older than
+the mail (promote one); `failed: mail: ...` names the mail server's refusal. Without any channel
 set, errors are still recorded and logged.
 
 The latest faults, grouped (once migration 0030 exists):

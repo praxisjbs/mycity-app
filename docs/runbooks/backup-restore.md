@@ -14,12 +14,26 @@ MILESTONES §16: a restore rehearsed from the backup into a scratch database).
 | Offsite copy: a mirror of all of `/srv/mycity/backups` | same run, once §2 is done | the host in `/etc/mycity/backup.env` | as on the server |
 | Pre-deploy dump | every staging deploy and production promote, before migrations (`deploy-gate`) | `/srv/mycity/backups/<env>/predeploy-<time>-<sha>.dump` | last 10 per environment |
 | Restore drill (§4) | Sundays 04:00 Lagos, `mycity-restore-drill.timer` | report in `/srv/mycity/backups/drills.jsonl` | every run |
+| The night's report, and Sunday's drill result, by mail (no data: names, sizes, checksums, counts) | after each backup and each Sunday drill | `HEALTH_ALERT_TO`, copying `HEALTH_ALERT_CC`, in production's `.env` | in those mailboxes |
 | Security updates (not a backup; kept clear of both) | Daily 05:00 to 05:20 Lagos, `apt-daily-upgrade.timer` (`docs/runbooks/server-setup.md` §3) | `/var/log/apt/history.log` | may restart PostgreSQL and Redis for a few seconds |
 | Secrets (database passwords, encryption keys) | once, at provisioning | `/root/mycity-secrets/` | **never in the backups**: keep a copy yourself (§2) |
 
-A failed backup or drill alerts production's channels (WhatsApp, `docs/runbooks/monitoring.md` §2) and leaves its unit failed
-(`systemctl --failed`). The drill also fails when the newest nightly is over 36 hours old, so a
-backup that silently stopped is found within a week.
+Every night the backup mails one short report to the people the health watch mails
+(`HEALTH_ALERT_TO`, copying `HEALTH_ALERT_CC`, in production's `.env`): each dump with its size,
+sha256, migration head and table count, each media snapshot with its file count, and the offsite
+copy. Every Sunday the drill mails PASSED or FAILED the same way. Neither carries any data: the
+dumps hold everyone's personal data and are far over a mailbox's size limit, so they leave the
+server only by the offsite copy (§2), never by mail. Print the last night's report with
+`sudo BK_REPORT_ONLY=/srv/mycity/backups/last-run.json /srv/mycity/bin/mycity-backup`.
+
+A failed backup or drill alerts every channel production has (that mail, and WhatsApp or the
+webhook where set: `docs/runbooks/monitoring.md` §2), the report under the failure, and leaves its
+unit failed (`systemctl --failed`). The drill also fails when the newest nightly is over 36 hours
+old, so a backup that silently stopped is found within a week.
+
+The mail goes through production's own release (`/srv/mycity/prod/current`), which must carry
+`src/shared/observability/alert-mail.js`; until a release with it is promoted, the journal says
+`its release has no alert-mail.js yet` and nobody is mailed.
 
 Check them:
 
@@ -63,8 +77,12 @@ that JBS Praxis or MyCity controls, with an encrypted disk: the dumps hold perso
 manager once, and again whenever provisioning adds one. Without the encryption keys a restored
 database cannot read its stored mailbox passwords and integration secrets.
 
-**Alerts.** `ALERT_WHATSAPP_URLS` in production's `.env` (`docs/runbooks/monitoring.md` §2). The
-backup and the drill send through `/srv/mycity/bin/mycity-alert`, which provisioning installs.
+**Alerts.** Nothing to set for mail: the backup and the drill mail `HEALTH_ALERT_TO`, copying
+`HEALTH_ALERT_CC` (their defaults are the JBS Praxis inbox and the two named in
+`docs/runbooks/system-health.md` §7.3; change them in production's `.env`). WhatsApp or a webhook as
+well is optional (`docs/runbooks/monitoring.md` §2). The backup and the drill send through
+`/srv/mycity/bin/mycity-alert`, which provisioning installs; after a release changes it, run
+provisioning again (§1).
 
 ## 3 · Take a backup now
 
@@ -100,6 +118,9 @@ every table that the backup recorded from the same snapshot it dumped. The live 
 are printed beside them for information; it is only read, in a read-only transaction. The scratch
 database is dropped at the end (unless `--keep`). A pre-deploy dump has no record, so it is
 restored and listed, not compared.
+
+A failure alerts every channel (§1). A pass is mailed only with `--report`, which Sunday's unit
+passes, so a run by hand prints its result and mails nobody unless it fails.
 
 ```
 Restore drill · prod · 2026-10-18T03:00:04Z

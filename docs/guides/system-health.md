@@ -303,6 +303,22 @@ downloads `GET /api/v1/documents/:id/content`, as every other export does.
   without a template, and when even that fails it falls back to the infrastructure alert
   (`shared/observability/alert.js`). Staging mails too, its subject marked `[STAGING]`; an empty
   `HEALTH_ALERT_TO` turns an environment's mail off.
+- **Alerts mail the same people** (JBS Praxis, 30/11/2026). The infrastructure alerts (a `fatal` or
+  `error` report, a failed backup, a failed drill) mail `HEALTH_ALERT_TO`, copying
+  `HEALTH_ALERT_CC`, through the same plain sender, so they need no setting of their own;
+  WhatsApp and the webhook still go out where they are set. Only staging and production mail
+  (`APP_ENV`), never a laptop or CI, and at most 5 alert mails leave one process in 10 minutes.
+  The server's backup and drill run outside any release, so `mycity-alert` hands the mail to the
+  environment's own release (`src/shared/observability/alert-mail.js` under
+  `/srv/mycity/<env>/current`); a release without that file mails nothing and says so. The uptime
+  probe runs in GitHub, with no mailer: telling anyone that the whole server is down still needs
+  WhatsApp or the webhook.
+- **The nightly report** (same date). Every night the backup mails one short report to the same
+  people, and every Sunday the drill mails its result, PASSED or FAILED, without the table.
+  The report names each dump with its size, sha256, migration head and table count, each media
+  snapshot with its file count, and the offsite copy. It carries no data: the dumps hold
+  everyone's personal data and are far over a mailbox's size limit, so they leave the server
+  only by the offsite copy (`docs/runbooks/backup-restore.md` §2), never by mail.
 - **The brief's questions.** The Markdown tells the receiving AI to ask the owner **at least 4
   questions and at most 10**, at most 4 in one `AskUserQuestion` call, and to say why it needs more
   than 4 when it asks for more. MyCity is a wider system than a single shop ledger, so 2 questions,
@@ -342,9 +358,11 @@ fan-out, so `docs/guides/notifications.md` changes with it.
 
 WhatsApp is deliberately not used. `ALERT_WHATSAPP_URLS` stays exactly as it is for the
 infrastructure alerts that have nothing to do with the app's own notification engine (the uptime
-probe, the nightly backup, the restore drill); nothing in this module writes to it. The server's
-health watcher is one of those infrastructure tools, and it still mails rather than messages: only
-when the mail itself cannot be sent does it post to `ALERT_WEBHOOK_URL`, and never to WhatsApp.
+probe, the nightly backup, the restore drill); nothing in this module writes to it. Those alerts
+mail `HEALTH_ALERT_TO` as well (§6, Alerts mail the same people), with WhatsApp and the webhook
+where they are set. The server's health watcher is one of those infrastructure tools, and it still
+mails rather than messages: only when the mail itself cannot be sent does it post to
+`ALERT_WEBHOOK_URL`, and never to WhatsApp.
 
 ## 8 · Permissions and visibility by role
 
@@ -476,6 +494,7 @@ As built: the roll-up lives in the worker rather than the error reporter, becaus
 
 ## 14 · Change log
 
+- 30/11/2026 · JP · Alerts by mail, with JBS Praxis's answers: no alert channel was set on production, so 7 failed restore drills told nobody. The infrastructure alerts (errors, a failed backup, a failed drill) now mail `HEALTH_ALERT_TO`, copying `HEALTH_ALERT_CC`, through the health watch's plain sender, on staging and production only; the backup mails a nightly report and the drill its Sunday result, neither carrying any data (the dumps never go by mail). §6, §7.
 - 24/11/2026 · JP · From the staging Status brief of 24/11 (Events degraded for weeks, "0 waiting"): Events degraded by failed events said "0 waiting" and "the worker is behind or down"; it now reads **N failed** with where to look for that, and the Status brief names each failed event with its outbox id (runbook §7.4 retries one). The brief's **The last 24 hours** had read *Could not be read* since the 20/10 Performance rebuild: it still called the removed `performance()`, so the name fell through to Node's global `performance` object; it reads `performance.series({ range: "day" })` now. Unit tests had built the old shape by hand; the integration test now plants a failed event and checks both. §6.
 - 24/11/2026 · JP · The 23/11 staging brief, with JBS Praxis's answers: refused forms a screen cannot foresee stop being recorded (a mail server's refused password, a contact email already on the record), as do the two reporting-line rules the screens leave to the server; the screens that let a foreseeable refusal through were fixed instead (a blank payee on Send Request, the reset page's email and minimum rules). §6.
 - 03/11/2026 · JP · System Health's forms in the chat (`praxis-ai.md` decision 33): Save Targets, Save Fault and Add Note as Praxis AI cards under `system_health` edit, each the screen's own service function; the controller's `ai:none` gives way to the manifest, which still reads nothing (§9). No screen changed.

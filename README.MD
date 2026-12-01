@@ -339,7 +339,9 @@ src/
 │   └── observability/ scrub · metrics · error-reporter · request-stats (a minute of traffic a
 │                      row and each route a quarter hour, with latency buckets, for Settings ·
 │                      Performance) · process-beat (each API and worker process's own row a
-│                      minute) · alert (WhatsApp and webhook; also the server's mycity-alert)
+│                      minute) · alert (mail, WhatsApp and webhook; also the server's mycity-alert) ·
+│                      alert-mail (an alert mailed to HEALTH_ALERT_TO through the system sender;
+│                      run from a release by the server's backup and drill)
 ├── services/
 │   ├── storage/       storage.service
 │   ├── media/         image-pipeline · av-pipeline · pdf-pipeline (a PDF's page count and first page) ·
