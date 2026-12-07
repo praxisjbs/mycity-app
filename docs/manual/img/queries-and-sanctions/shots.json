@@ -41,7 +41,7 @@
   },
   "queries-my": {
     "spec": "ea691d078321a402",
-    "source": "386ec27a2f9b80b4",
+    "source": "ea21cb9dffb522f3",
     "devices": [
       "desktop",
       "phone"
@@ -57,7 +57,7 @@
   },
   "queries-respond": {
     "spec": "4a7ca18975c18ad7",
-    "source": "386ec27a2f9b80b4",
+    "source": "ea21cb9dffb522f3",
     "devices": [
       "desktop",
       "phone"
