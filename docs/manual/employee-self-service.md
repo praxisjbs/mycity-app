@@ -639,7 +639,7 @@ opens your next booked leave. Below them, tap **My Requests** or **Entitlement**
    offers everyone who works here now, a page at a time as you scroll, and leaves out anyone away on
    the days you picked.
 5. Under **Handover Note**, press the box and choose your note: your open work and where to find it,
-   as a PDF, Word, Excel file or a photo, up to 15 MB. Its name shows once it arrives; press
+   as a PDF, Word, Excel file or a photo, up to 50 MB. Its name shows once it arrives; press
    **Replace** to choose another.
 6. Add a **Note** for your manager if it helps, such as `Family event`.
 7. Press **Send Request**. A message names who it went to, such as *Sent to Tolu Adeyemi*.
@@ -748,7 +748,7 @@ sends the file to another app; swipe down to close it.
 2. Type **What Is It**, such as `NDPA certificate`. For a **Missing** document it is filled in
    already. Fill it before you choose the file.
 3. Drop the file on the box, or press **Drop files here, or browse** and choose it: a PDF, a photo
-   (JPEG, PNG, WebP or HEIC), or a Word or Excel file, up to 15 MB, as the box says. On a phone you can pick a file or take a photo. The upload
+   (JPEG, PNG, WebP or HEIC), or a Word or Excel file, up to 50 MB, as the box says. On a phone you can pick a file or take a photo. The upload
    starts at once.
 4. The file shows its progress, then **Done**. The form closes and a message says
    **Uploaded. People will check it**. It reads **Awaiting Check** until they do.
@@ -758,7 +758,7 @@ again, or the cross to take it off.
 
 | The file says | What it means | What to do |
 |---|---|---|
-| *Larger than 15 MB* | The file is over the limit, so it is not sent | Scan it at a lower quality, or split it into parts |
+| *Larger than 50 MB* | The file is over the limit, so it is not sent | Scan it at a lower quality, or split it into parts |
 | **This file type is not accepted here.** | The vault does not keep that kind of file | Save it as a PDF, or take a photo of it |
 | **This is an old Office file. Save it as .docx or .xlsx and upload it again.** | An old .doc or .xls file | Save it in the newer format, then upload it |
 | **That document has already been given** | The document People asked for was given already, or People withdrew the request | Close the form. The list no longer shows it as **Missing** |

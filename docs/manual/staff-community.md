@@ -89,7 +89,7 @@ Under a recognition, press the thumbs up to add yours. Press it again to take it
 5. To send photos, videos or documents, press the plus, **Add to message**, then **Attach a File**.
    Your device's file picker opens. If it does not, press **Choose files to send**.
    ![Send Files](shot:community-send-files)
-6. Pick up to 10 files, each up to 25 MB. Each shows its progress, then a tile. Press
+6. Pick up to 10 files, each up to 50 MB. Each shows its progress, then a tile. Press
    **Add more files** to pick more, or the cross on a tile to take one out. A file that failed says
    why, with **Retry** and **Remove**.
 7. Type a **Caption** if you like. It goes with the first file. Press **Send Files**. Four or more
@@ -118,7 +118,7 @@ words stay in the box to send again.
 | **Could not send the voice note** | The note did not reach the hub | Check your connection and record it again |
 | **Could not transcribe** | No transcript could be made now | Press **Transcribe** again later |
 | **Choose a file first** | You pressed **Send Files** with no file | Pick a file |
-| Larger than 25 MB | The file is too big to send | Remove it and send a smaller copy |
+| Larger than 50 MB | The file is too big to send | Remove it and send a smaller copy |
 | **This file type is not accepted here.** and the kinds it takes | Chats do not take this kind of file | Remove it, or save it as one of those |
 | **This is an old Office file. Save it as .docx or .xlsx and upload it again.** | It is an old .doc or .xls file | Save it as .docx or .xlsx and pick it again |
 | *At most 4,000 characters* | The caption is over 4,000 characters | Shorten it |

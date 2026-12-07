@@ -361,7 +361,7 @@ The table marks the main contact **Primary** and a signer **Signs**.
    ![Upload Document](shot:partnerships-document-upload)
 3. Type the **Kind**, or pick one of the kinds it suggests. A kind not yet on the list is added as you
    typed it, and offered next time.
-4. Choose the **File**.
+4. Choose the **File**, up to 50 MB. A proposal or agreement larger than that is shared as a link.
 5. Press **Upload Document**. The message reads *Document uploaded*.
 
 Signed agreements, signed copies and proposals are filed here for you.

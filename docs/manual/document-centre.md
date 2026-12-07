@@ -90,7 +90,7 @@ To see everything again, press the **All Documents** figure. On a phone you can 
 1. Open [Document Centre · Library](/documents?tab=library).
 2. Press **Upload Document**. On a phone, press the round button at the bottom right, then **Upload Company Document**.
    ![Upload Document](shot:document-centre-upload)
-3. Choose the **File**: a PDF, a Word or Excel file, or a photo, up to 25 MB.
+3. Choose the **File**: a PDF, a Word or Excel file, or a photo, up to 50 MB.
 4. Check the **Title**. It starts as the file's name.
 5. Pick its **Category**. Only the categories you see are offered.
 6. Add **Tags** if you like: a word each, up to eight. Words already in use are suggested.

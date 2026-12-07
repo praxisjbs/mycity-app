@@ -432,6 +432,8 @@ function FileAnswer({
             look="zone"
             endpoint={`/api/public/v1/assess/${encodeURIComponent(token)}/answers/${q.assessment_question_id}/file`}
             purpose="assessment_answer"
+            // The virus scanner reads 25 MB at most (SCANNED_UPLOAD_CAP); a larger answer is a link.
+            maxBytes={25 * 1024 * 1024}
             upload={upload}
             multiple={false}
             accept={ANSWER_FILES}

@@ -15,7 +15,10 @@
  * allow-list, named by uuid, run through the image or audio/video pipeline,
  * hashed as stored, and recorded. This file only gets the bytes in safely:
  *
- *  - multer's hard cap (25 MB) and one file per field, then the purpose's own cap;
+ *  - multer reads no more than the purpose's own cap (never above the 50 MB hard cap), so a file
+ *    over it is refused as it arrives, not after it sits in memory; one file per field;
+ *  - a route may narrow that cap for who sends to it (`cap`): a stranger's file stays within what
+ *    the virus scanner reads, a mail attachment within what a mail server takes;
  *  - the browser's Content-Type and file name are kept for display only and are
  *    never trusted for the type;
  *  - multer errors become readable AppErrors (413 with the limit in words);
@@ -29,10 +32,21 @@ const {
   describeBytes,
 } = require("../shared/http/body-limits");
 
-const memory = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: UPLOAD_HARD_CAP, files: 10, fields: 30, parts: 40 },
-});
+const readers = new Map();
+
+/** The multer that stops reading at `limit` bytes; one per limit, made the first time it is asked for. */
+function memoryFor(limit) {
+  if (!readers.has(limit)) {
+    readers.set(
+      limit,
+      multer({
+        storage: multer.memoryStorage(),
+        limits: { fileSize: limit, files: 10, fields: 30, parts: 40 },
+      }),
+    );
+  }
+  return readers.get(limit);
+}
 
 function tooLarge(limit) {
   return new AppError(
@@ -42,9 +56,9 @@ function tooLarge(limit) {
   );
 }
 
-function translate(err) {
+function translate(err, limit) {
   if (!err) return null;
-  if (err.code === "LIMIT_FILE_SIZE") return tooLarge(UPLOAD_HARD_CAP);
+  if (err.code === "LIMIT_FILE_SIZE") return tooLarge(limit);
   if (err.code === "LIMIT_UNEXPECTED_FILE" || err.code === "LIMIT_FILE_COUNT") {
     return new AppError(
       "UNEXPECTED_FILE",
@@ -58,13 +72,26 @@ function translate(err) {
   return err;
 }
 
-function capFor(purpose) {
+/**
+ * The most a route takes: its purpose's cap, or the narrower `cap` the route names. A route can
+ * only narrow a purpose, never widen it, and nothing passes the hard cap.
+ */
+function capFor(purpose, narrower) {
   const cap = UPLOAD_CAPS[purpose];
   if (!cap)
     throw new Error(
       `upload: unknown purpose "${purpose}" (shared/http/body-limits.js UPLOAD_CAPS)`,
     );
-  return cap;
+  if (cap > UPLOAD_HARD_CAP)
+    throw new Error(
+      `upload: purpose "${purpose}" is above the hard cap (shared/http/body-limits.js)`,
+    );
+  if (narrower === undefined) return cap;
+  if (!(narrower > 0 && narrower <= cap))
+    throw new Error(
+      `upload: a route's cap for "${purpose}" must be above 0 and at most ${describeBytes(cap)}`,
+    );
+  return narrower;
 }
 
 function checkSizes(files, cap) {
@@ -74,14 +101,14 @@ function checkSizes(files, cap) {
 /**
  * One file from `field`.
  * @param {string} field
- * @param {{purpose: string, required?: boolean}} opts
+ * @param {{purpose: string, required?: boolean, cap?: number}} opts  `cap`: fewer bytes than the purpose takes
  */
-function single(field, { purpose, required = true }) {
-  const cap = capFor(purpose);
-  const handler = memory.single(field);
+function single(field, { purpose, required = true, cap: narrower }) {
+  const cap = capFor(purpose, narrower);
+  const handler = memoryFor(cap).single(field);
   return function uploadSingle(req, res, next) {
     handler(req, res, (err) => {
-      const e = translate(err);
+      const e = translate(err, cap);
       if (e) return next(e);
       try {
         if (!req.file && required)
@@ -101,14 +128,14 @@ function single(field, { purpose, required = true }) {
 /**
  * Up to `max` files from `field` (a chat message with several attachments).
  * @param {string} field
- * @param {{purpose: string, max?: number}} opts
+ * @param {{purpose: string, max?: number, cap?: number}} opts  `cap`: fewer bytes than the purpose takes
  */
-function array(field, { purpose, max = 5 }) {
-  const cap = capFor(purpose);
-  const handler = memory.array(field, max);
+function array(field, { purpose, max = 5, cap: narrower }) {
+  const cap = capFor(purpose, narrower);
+  const handler = memoryFor(cap).array(field, max);
   return function uploadArray(req, res, next) {
     handler(req, res, (err) => {
-      const e = translate(err);
+      const e = translate(err, cap);
       if (e) return next(e);
       try {
         checkSizes(req.files || [], cap);

@@ -174,6 +174,7 @@ export function Edit({ p, preview, done }: { p: ProposalDetail; preview: Proposa
           <UploadField
             purpose="photo"
             accept="image/*"
+            maxBytes={10 * 1024 * 1024}
             upload={upload}
             multiple={false}
             compact

@@ -10,7 +10,7 @@
 | Capabilities | none of its own; `access` holds the convention and the catalogue, and Settings · Roles & Permissions gives every module's (§6.3) |
 | Screens (PROGRESS.md rows) | #24, #14, #91, #92, #69, #71, #72, #76, #78, #79, and the M0 items |
 | Status | Agreed |
-| Last changed | 25/11/2026 |
+| Last changed | 07/12/2026 |
 
 Sources: MILESTONES §5 (M0 scope and definition of done); BACKEND_STRUCTURE §4 (workflow), §5
 (documents), §9 (import engine and the staff importer), §11, §13 (M0 definition of done), §16
@@ -1269,6 +1269,8 @@ screen.
 - The sign-in screen's drawings or licensed photographs: TB (`identity.md` §13).
 
 ## 14 · Change log
+
+- 07/12/2026 · JP · Upload limits (JBS Praxis: "most proposals are way higher" than 25 MB). Staff `document` (was 15 MB) and `attachment` (was 25 MB) uploads take 50 MB, and `UPLOAD_HARD_CAP` is 50 MB; the proxy's `client_max_body_size` is 60 MB (`ops/nginx/mycity.conf`, `PROXY_BODY_CAP`; a release does not install it, `docs/runbooks/proxy.md` §3). `middleware/upload.js` now lets multer stop reading at the purpose's own cap, and a route may narrow its purpose with `cap` (never widen): the Upload Documents page keeps 15 MB (`ONBOARDING_FILE_CAP`) and a mail attachment 25 MB (`MAIL_ATTACHMENT_CAP`). What a stranger sends stays within `SCANNED_UPLOAD_CAP` (25 MB, what clamd reads): the Apply form's CV (10 MB), an assessment's file answer (25 MB) and the Upload Documents page are unchanged. `UploadField` takes 50 MB unless set; the Composer, the photo fields, the check-in evidence field and the public assessment name their own limits. `tests/unit/upload-limits.test.js` holds nginx, the hard cap and the stranger caps together (BACKEND_STRUCTURE §5.2).
 
 - 25/11/2026 · JP · QA BG-043, BG-044, BG-045 (audit F58a to F58c; JBS Praxis decisions and research of 25/11/2026). §6.16: a start before the 18th birthday is refused on Start Date ("Under 18 at start"; Child's Rights Act 2003 s.28(1)(b) and s.277, Lagos Child's Right Law Cap. C7 s.25(1)(b) and s.261); a pension PIN is "PEN" then digits with no length (PenCom's 2019 RSA Registration Guidelines §5.3.13); the Tax ID keeps letters, digits and hyphens since the Nigeria Tax Administration Act 2025 prescribes no format; Gross Monthly below the Minimum Wage in force is warned of on Add Employee and Edit Record (`GET /employees/minimum-wage`) and on the payroll run (`BELOW_MINIMUM_WAGE`). Tests: `tests/integration/organisation.test.js`, `tests/integration/payroll-run.test.js`, `app/src/features/people/EmployeeForm.test.tsx`.
 - 25/11/2026 · JP · QA Low items BG-062 and BG-063 (audit F69, F75b; `docs/qa-audit/LOW-ITEMS-PLAN.md`). §8: the Audit Log names a partner, a lead, a deal and a proposal from its own row (`audit.repo.js` `RECORD_NAME`), so a deal's health change reads "Partner deal · DEAL-0007 Festival Sponsorship", never the id's first eight characters. §10: a role's People tab opens on its active logins, the ones its count counts, with Invited, Suspended and Left behind the status chips, so the count and the list agree. `shared/search/provider.js` gains `names(c, ids)`, a record's reference and title in its search result's words, which Home's approval alerts read (`docs/guides/home.md` §6 Alerts).

@@ -4819,7 +4819,7 @@ The upload engine: the only file input in the product, with a percentage per fil
 | `upload` | `Uploader` |  | How the file is sent; the app's own client, which adds its session. The bare engine otherwise. |
 | `multiple` | `boolean` |  | Several files at once (the default), or exactly one. |
 | `accept` | `string` |  | What the picker offers, as extensions (".pdf,.jpg"). |
-| `maxBytes` | `number` |  | The biggest file taken; 25 MB unless set. |
+| `maxBytes` | `number` |  | The biggest file taken; 50 MB unless set. |
 | `onUploaded` | `(docs: DocumentRef[]) => void` |  | Called with the documents once they have all arrived. |
 | `label` | `string` |  | The words in the drop zone, at most 6 words. |
 | `kinds` | `string` |  | What kinds of file are wanted, lower case, for the line under the words ("PDF or Word"). |

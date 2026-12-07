@@ -10,7 +10,7 @@
 | Capabilities | `documents.manage` (the Categories tab: categories and who sees each; see, edit, replace and archive every company document) |
 | Screens (PROGRESS.md rows) | #113 Library (PR 1, built 16/11/2026; PR 2's writes 17/11/2026); #114 Categories (PR 2, built 17/11/2026) |
 | Status | Agreed |
-| Last changed | 17/11/2026 |
+| Last changed | 07/12/2026 |
 
 **This guide is the Document Centre's single source of truth.** It was planned with TB on 16/11/2026
 from a study of the vault as built (63 document types, 25 module read rules) and nine answers TB gave
@@ -316,7 +316,7 @@ person uploaded leaves the rule as it was. Narrowing an audience hides its docum
 ### 6.5 Upload, edit, versions, archive (D5, D11)
 
 - **Upload Document** takes PDF, pictures, Word and Excel files (the upload engine's `document`
-  purpose), 25 MB at most. The file is staged (`POST /documents`), then `POST /library/documents`
+  purpose), 50 MB at most (JBS Praxis, 07/12/2026; it was 15 MB on the server and 25 MB on the form). The file is staged (`POST /documents`), then `POST /library/documents`
   runs one transaction in `library.service`: allocate `DOC-` from `numbering.allocate("document")`,
   insert `company_document`, `vault.claim` the staged file as `company_document` with that row as its
   entity, set its title and expiry through the vault, `emit("company_document.uploaded")`.

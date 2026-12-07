@@ -22,6 +22,7 @@ const c = require("@mycity/contract");
 const { publicRoute } = require("../../http/route");
 const { requirePublicToken } = require("../../middleware/public-token");
 const upload = require("../../middleware/upload");
+const { ONBOARDING_FILE_CAP } = require("../../shared/http/body-limits");
 const { ok } = require("../../shared/http/respond");
 const page = require("./onboarding.upload");
 const maps = require("../maps/maps.controller");
@@ -39,7 +40,7 @@ publicRoute(router, "post", "/:token/privacy", { body: o.PrivacyAcknowledge, res
   link, async (req, res) => ok(res, await page.acknowledge(caseOf(req))));
 
 publicRoute(router, "post", "/:token/files", { body: o.UploadFile, response: c.documents.DocumentRef, summary: "Send a document" },
-  link, upload.single("file", { purpose: "document" }),
+  link, upload.single("file", { purpose: "document", cap: ONBOARDING_FILE_CAP }),
   async (req, res) => ok(res, await page.file(caseOf(req), upload.readUpload(req))));
 
 publicRoute(router, "post", "/:token/items/:item_id", { params: o.UploadItemParams, body: o.UploadItem, response: o.UploadPack, summary: "Send a checklist item" },

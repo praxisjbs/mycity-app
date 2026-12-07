@@ -10,7 +10,7 @@
 | Capabilities | `mailbox.signature` (Configure Signature): the company links and what shows on everyone's signature (§8) |
 | Screens (PROGRESS.md rows) | #18 Inbox, #19 Sent, #20 Drafts, #21 Archive, #22 Spam, #23 Trash, #94 Signature; the staff mail server's settings under Settings · Integrations (#77, `docs/guides/integrations.md`); the brand files under Settings · Organisation (#69, `docs/guides/foundation.md`) |
 | Status | Built |
-| Last changed | 23/10/2026 |
+| Last changed | 07/12/2026 |
 
 Sources: MILESTONES §6.5 and D6; REUSE_MAP §2.5; the internal workflow meeting of 12 October 2026.
 The demo (`demo.html`, Mailbox) was updated the same day with the composer described here. Email
@@ -304,7 +304,9 @@ Attachments are read through `GET /api/v1/documents/:id/content`; the vault rule
 - Schedule send times are Lagos time on the 24 hour clock; the date is day-first.
 - HTML mail is sanitised; scripts never run; remote content loads only on request or for a trusted
   sender, and the count of what was held back is honest (every fetching attribute and style `url()`).
-- Attachments: 25 MB each through the upload engine; types by the mime policy.
+- Attachments: 25 MB each through the upload engine (the route narrows `attachment`, which staff
+  uploads elsewhere take to 50 MB, with `MAIL_ATTACHMENT_CAP`: a mail server refuses a message much
+  over 25 MB); types by the mime policy.
 - Spam bodies are not rendered, and a spam mail's attachments are never forwarded to a chat.
 - Copy: Title Case chrome, no em dashes, day-first dates.
 - **Signatures** (TB, 19/10/2026):
