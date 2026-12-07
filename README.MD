@@ -196,7 +196,8 @@ mycity-app/
 │   │                         samples/mou-signed.pdf: made-up documents the evaluation set attaches, and
 │   │                         a User Guide picture uploads (praxis-ai.md §6.18), no real business or account
 │   ├── ops/                  health-brief.js: the Status brief made on the server (npm run health:brief),
-│   │                         and with --watch the health watch that mails it when something is down
+│   │                         and with --watch the health watch that mails it when something is down;
+│   │                         recheck-scans.js: one more virus scan for files from outside left pending
 │   └── deploy/               deploy-gate, check-gate, release-manifest, verify-staging, rollback
 ├── ops/
 │   ├── systemd/              four units + env templates; mycity-backup.service + .timer (nightly

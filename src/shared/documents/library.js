@@ -323,7 +323,15 @@ function readable(r, params, { listed = true } = {}) {
     branches.push(`WHEN ${guard(s)} THEN (${cond})`);
   }
   if (branches.length === 0) return { sql: "FALSE", sources: [] };
-  return { sql: `${BASE} AND (CASE ${branches.join(" ")} ELSE FALSE END)`, sources: reached };
+  // The types reached, again outside the CASE: the planner reads only these rows through
+  // document_library_idx. Inside the CASE alone it prices every file in the vault, and past some
+  // tens of thousands of files that estimate made PostgreSQL compile the query (JIT) for seconds on
+  // every request (System Health faults of 04/12 and 07/12/2026).
+  const types = list([...new Set(reached.flatMap((s) => s.doc_types))]);
+  return {
+    sql: `d.doc_type = ANY(${types}) AND ${BASE} AND (CASE ${branches.join(" ")} ELSE FALSE END)`,
+    sources: reached,
+  };
 }
 
 /* ------------------------------------------------------------------ *

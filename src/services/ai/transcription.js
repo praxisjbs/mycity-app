@@ -126,7 +126,7 @@ async function transcribe({
   const doc = rows[0];
   if (!doc) throw new AppError("NOT_FOUND", "Not found", 404);
   if (!/^audio\//.test(doc.mime)) throw new AppError("NOT_AUDIO", "Only a voice recording can be transcribed.", 422);
-  if (doc.scan_status === "pending" || doc.scan_status === "infected")
+  if (doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused")
     throw new AppError("NOT_READY", "This recording is not ready yet.", 409);
   const fallback = typeof captions === "string" && captions.trim() ? captions.trim() : null;
 

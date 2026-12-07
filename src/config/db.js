@@ -34,6 +34,9 @@ const pool = new Pool({
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
   statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
+  // No JIT: this is short queries, and compiling a large one cost seconds more than running it
+  // (the Document Centre's list timed out on it, 04/12 and 07/12/2026).
+  options: "-c jit=off",
   application_name: `${PROCESS_NAME}-${ENV_SHORT}`,
 });
 

@@ -204,7 +204,7 @@ async function documentExpiry(client, rule, { today, after = null }) {
             (d.entity_type = 'company_document') AS company
        FROM document d
        LEFT JOIN employee e ON e.employee_id = d.subject_employee_id
-      WHERE d.is_current AND d.scan_status <> 'infected' AND d.expires_on IS NOT NULL
+      WHERE d.is_current AND d.scan_status NOT IN ('infected', 'refused') AND d.expires_on IS NOT NULL
         AND d.expires_on <= $1::date
         AND (d.subject_employee_id IS NULL OR e.status = 'active')
         -- An archived company document raises nothing (docs/guides/document-centre.md §6.9).

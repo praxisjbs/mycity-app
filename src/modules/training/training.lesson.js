@@ -33,7 +33,7 @@ const unavailable = () => new AppError("AI_UNAVAILABLE", "Draft Lesson is unavai
  */
 async function textOfDocument(user, documentId) {
   const doc = await vault.getReadable(pool, user, documentId).catch(() => null);
-  if (!doc || doc.scan_status === "infected" || doc.scan_status === "pending")
+  if (!doc || doc.scan_status === "infected" || doc.scan_status === "pending" || doc.scan_status === "refused")
     throw new AppError("VALIDATION_FAILED", "Upload the file again", 422, { document_id: ["Upload it again"] });
   if (doc.mime !== "application/pdf")
     throw new AppError("VALIDATION_FAILED", "Pick a PDF", 422, { document_id: ["Pick a PDF"] });

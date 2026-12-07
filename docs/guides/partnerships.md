@@ -2076,6 +2076,7 @@ counterparts; every list query has `page` and `q` only from `common.js`, never a
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Reading an agreement's file with AI treats a file the vault refused (`foundation.md` §11) as unreadable, as it does an infected one. No screen changed.
 - 07/12/2026 · JP · Upload Document, a signed copy and an agreement's file, all through the `attachment` purpose, take 50 MB (was 25 MB), so a proposal or a deck fits; a larger one is shared as a link. The studio's cover, logo and replacement photographs name their 10 MB (`photo`) themselves, since the upload field's default is now 50 MB. The chapter's step says so (`foundation.md` §14).
 - 25/11/2026 · JP · QA Low items (BG-033 to BG-038): the Owner filter offers a leaver who still owns records, tagged
   Left (F06e, new `GET /owners`, `OwnerPage`); New Partner's signed copy is recorded as its agreement (F07b);

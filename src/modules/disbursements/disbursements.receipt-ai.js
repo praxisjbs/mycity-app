@@ -41,7 +41,7 @@ const choiceOf = (r) => choiceWords(`${r.number}, ${r.purpose}`);
  * @returns {Promise<{outcome: string, reading?: object, card?: object|null, notes?: string[]}>}
  */
 async function readForChat(actor, doc, db = pool) {
-  if (!ai.FILE_TYPES.includes(doc.mime) || doc.scan_status === "pending" || doc.scan_status === "infected") return { outcome: "unreadable" };
+  if (!ai.FILE_TYPES.includes(doc.mime) || doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused") return { outcome: "unreadable" };
   const now = await drafts.availability(pool, MODULE);
   if (!now.available) return { outcome: now.reason === "limit" ? "limit" : "off" };
   let run;

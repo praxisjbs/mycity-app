@@ -21,7 +21,7 @@ const { transcode, avKind } = require("./av-transcode");
 
 /** Draw a stored PDF's first page and record it with the page count. */
 async function derivePdf(id, doc) {
-  if (doc.scan_status === "pending" || doc.scan_status === "infected")
+  if (doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused")
     return { document_id: id, skipped: `scan ${doc.scan_status}` };
   let derived;
   try {

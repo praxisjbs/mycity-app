@@ -349,4 +349,30 @@ describeDb("Document Centre: company documents, their text, the letterhead and t
     script(say({ text: "Here it is.", action: { key: "documents.category_create", values: { name: "Snacks" }, suggested: false } }));
     expect((await h.ask("staff", { question: "Add a category called Snacks.", shows: ["cards"] })).body.card).toBeNull();
   });
+
+  test("the list reads only the library's types, so a full vault never makes PostgreSQL compile it (faults of 04/12 and 07/12/2026)", async () => {
+    // Chat files and mail attachments outnumber the library's own; 15,000 of them is a vault a year in.
+    await pool.query(
+      `INSERT INTO document (doc_type, original_name, storage_key, mime, bytes, entity_type, entity_id, sensitivity, scan_status, source)
+       SELECT 'community_media', 'photo-' || g || '.jpg', 'vault/plan-test-' || g || '.jpg', 'image/jpeg', 1000,
+              'community_message', gen_random_uuid()::text, 'normal', 'skipped', 'upload'
+         FROM generate_series(1, 15000) g`,
+    );
+    await pool.query("ANALYZE document");
+    try {
+      const spy = jest.spyOn(pool, "query");
+      ok(await h.as("ops").get("/library/documents"));
+      const [sql, params] = spy.mock.calls.find(([text]) => /LIMIT \$\d+ OFFSET/.test(String(text)) && /document_library_idx|FROM document d/.test(String(text)));
+      spy.mockRestore();
+      const { rows } = await pool.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
+      const plan = rows[0]["QUERY PLAN"][0].Plan;
+      // Below PostgreSQL's jit_above_cost (100,000): with the types only inside the CASE it was over a million.
+      expect(plan["Total Cost"]).toBeLessThan(100_000);
+      expect(JSON.stringify(plan)).toMatch(/"Index Cond":"\(doc_type = ANY/);
+      // And JIT is off on every connection the app opens.
+      expect((await pool.query("SHOW jit")).rows[0].jit).toBe("off");
+    } finally {
+      await pool.query("DELETE FROM document WHERE storage_key LIKE 'vault/plan-test-%'");
+    }
+  });
 });

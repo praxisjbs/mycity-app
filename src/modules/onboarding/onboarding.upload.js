@@ -121,6 +121,7 @@ async function ownFile(db, row, documentId, field) {
   const doc = await repo.strangerDocument(db, documentId, row.employee_id);
   if (!doc) throw refused("DOCUMENT_NOT_FOUND", "Upload the file again", 422, { [field]: ["Upload it again"] });
   if (doc.scan_status === "infected") throw refused("FILE_INFECTED", "This file failed the virus scan", 422, { [field]: ["Send another file"] });
+  if (doc.scan_status === "refused") throw refused("FILE_REFUSED", "This image could not be processed", 422, { [field]: ["Send another file"] });
   return doc;
 }
 

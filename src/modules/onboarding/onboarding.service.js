@@ -375,6 +375,7 @@ async function verifyItem(actor, scope, id, itemId) {
     if (it.status !== "uploaded") throw refused("NOT_UPLOADED", "Nothing waits to be verified here");
     if (it.document_id && it.scan_status === "pending") throw refused("SCAN_PENDING", "Wait for the virus scan to finish");
     if (it.document_id && it.scan_status === "infected") throw refused("FILE_INFECTED", "This file failed the virus scan; reject it");
+    if (it.document_id && it.scan_status === "refused") throw refused("FILE_REFUSED", "This image could not be processed; reject it");
     await repo.itemVerified(client, itemId, actor.user_id);
     // The same file on the hire's record (their Documents tab) is verified with it, so People never check it twice.
     if (it.document_id) await documents().verifiedIn(client, actor, it.document_id, row.employee_id);

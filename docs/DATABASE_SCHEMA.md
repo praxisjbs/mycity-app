@@ -126,7 +126,9 @@ backfilled from every address already saved, as typed and unverified · `0499` t
 People over 5 days; §6.5) · `0510` `user_guide_passage` (JP, 26/10/2026; `docs/guides/user-guide.md`
 §4, §6.8): the User Guide's meaning index, one `vector(1536)` per distinct passage of `docs/manual`
 on the Guide Search model, keyed by the hash of what was embedded and the model (HNSW cosine index);
-no words, nothing a person typed, rebuilt from the files.
+no words, nothing a person typed, rebuilt from the files. · `0520` `document.scan_status` gains
+`refused` (JP, 07/12/2026; `docs/guides/foundation.md` §11): a file from outside the image pipeline
+cannot process, never served; its DOWN puts such files back to `pending`.
 
 **Owes:**
 - The `system_marker` row: provisioning does not write it yet (`ops/provision/provision.sh`).

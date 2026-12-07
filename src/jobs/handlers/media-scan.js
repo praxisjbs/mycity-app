@@ -5,8 +5,10 @@
  * document.stored trigger when the upload needs a scan.
  *
  * Clean: the vault processes it and moves it out of quarantine. Infected: it stays in
- * quarantine, marked, never served. Either way vault.completeScan records the verdict
- * and emits document.scanned. A document already decided is left alone, so a retry is
+ * quarantine, marked, never served. Clean but an image the pipeline refuses (too large,
+ * damaged): `refused`, kept in quarantine, never served, and the job ends, since no retry
+ * changes the file. Each way vault.completeScan records the verdict and emits
+ * document.scanned. A document already decided is left alone, so a retry is
  * harmless. clamd unreachable is retried with a long backoff (TRIGGERS opts); until a
  * verdict, the file is not served.
  */

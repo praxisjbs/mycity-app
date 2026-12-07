@@ -393,7 +393,8 @@ async function attachmentsOf(db, list) {
       if (
         d.render_status === "pending" ||
         d.scan_status === "pending" ||
-        d.scan_status === "infected"
+        d.scan_status === "infected" ||
+        d.scan_status === "refused"
       ) {
         throw new Error(
           `system mail: document ${a.document_id} is not ready to attach`,

@@ -31,7 +31,9 @@
  * A stranger's upload (`stranger: true`: a CV, a candidate's document) is not touched
  * beyond the type check: it lands in quarantine/ with scan_status "pending", and only
  * completeScan() after a clean clamd verdict processes it and moves it into the vault.
- * Nothing serves a pending or infected file.
+ * An image over the pipeline's pixel limit is refused at the door from its header, as a
+ * staff upload is; one the pipeline refuses after the scan (too large, damaged) is
+ * `refused` and stays in quarantine. Nothing serves a pending, infected or refused file.
  *
  * Versions, not overwrites: supersede() adds a new row pointing at the old one; the old
  * bytes stay. A locked document (signed, sent, filed) cannot be superseded.
@@ -86,6 +88,8 @@ const EVENTS = defineEvents("settings", {
 
 const SENSITIVITIES = new Set(["normal", "personal", "restricted"]);
 const SOURCES = new Set(["upload", "generated", "import"]);
+/** What the image pipeline refuses for good: the file's own state, which no retry changes. */
+const PIPELINE_REFUSALS = new Set(["IMAGE_TOO_LARGE", "IMAGE_UNREADABLE"]);
 const DOC_TYPE_RE = /^[a-z][a-z0-9_]{1,63}$/;
 
 const COLUMNS = `document_id, doc_type, title, original_name, storage_key, mime, bytes, content_hash, version,
@@ -226,6 +230,8 @@ async function prepare(buffer, type, purpose) {
  * @param {"normal"|"personal"|"restricted"} [opts.sensitivity]  default: the doc type's
  * @param {"upload"|"import"} [opts.source]
  * @param {boolean} [opts.stranger]  sent by someone outside (public surface): quarantine and scan
+ * @param {boolean} [opts.keep_refused]  a stranger's image over the pixel limit is kept as `refused`
+ *                                       instead of refused to the sender (a mail: nobody to tell)
  * @param {string} [opts.title]
  * @param {string} [opts.expires_on]  YYYY-MM-DD (an ID card, a certificate)
  * @param {object|string|null} opts.actor
@@ -252,6 +258,17 @@ async function store(client, opts) {
     purpose,
     sniff(file.buffer, file.originalname),
   );
+
+  // A stranger's image too large to process is refused now, while the sender can still send another.
+  let refusedAtDoor = false;
+  if (stranger) {
+    try {
+      await images.assertWithinLimit(file.buffer, sniffed);
+    } catch (err) {
+      if (!opts.keep_refused || err.code !== "IMAGE_TOO_LARGE") throw err;
+      refusedAtDoor = true;
+    }
+  }
 
   const id = crypto.randomUUID();
   const ready = stranger
@@ -285,7 +302,7 @@ async function store(client, opts) {
     subject_employee_id: opts.subject_employee_id || null,
     sensitivity,
     expires_on: opts.expires_on || null,
-    scan_status: stranger ? "pending" : "skipped",
+    scan_status: refusedAtDoor ? "refused" : stranger ? "pending" : "skipped",
     source,
     width: ready.width,
     height: ready.height,
@@ -295,7 +312,9 @@ async function store(client, opts) {
 
   // A transient file is read by the request that stored it and then removed: nothing derived.
   const needs = [];
-  if (stranger) needs.push("scan");
+  if (refusedAtDoor) {
+    /* never scanned, never served */
+  } else if (stranger) needs.push("scan");
   else if (docType.transient) {
     /* nothing to derive */
   } else if (sniffed.kind === "audio" || sniffed.kind === "video")
@@ -585,7 +604,7 @@ async function adopt(client, documentId, { from, to, doc_type: docType }) {
   const { rows } = await client.query(
     `UPDATE document SET entity_type = $4, entity_id = $5
       WHERE document_id = $1 AND entity_type = $2 AND entity_id = $3 AND doc_type = $6
-        AND scan_status <> 'infected'
+        AND scan_status NOT IN ('infected', 'refused')
       RETURNING ${COLUMNS}`,
     [documentId, from.type, String(from.id), to.type, String(to.id), docType],
   );
@@ -749,6 +768,12 @@ async function serve(req, res, doc, { variant = null, inline = false } = {}) {
       "This file failed its virus check and cannot be opened.",
       410,
     );
+  if (doc.scan_status === "refused")
+    throw new AppError(
+      "DOCUMENT_REFUSED",
+      "This image could not be processed. Ask for another copy.",
+      410,
+    );
   if (doc.render_status === "pending")
     throw new AppError(
       "DOCUMENT_RENDERING",
@@ -860,7 +885,25 @@ async function completeScan(client, documentId, verdict) {
 
   const bytes = await storage.get(doc.storage_key);
   const type = typeForExt(doc.storage_key.split(".").pop());
-  const ready = await prepare(bytes, type, "document");
+  let ready;
+  try {
+    ready = await prepare(bytes, type, "document");
+  } catch (err) {
+    // Too large or damaged is the file's own state, and a retry cannot change it: record it and stop.
+    if (!PIPELINE_REFUSALS.has(err.code)) throw err;
+    const { rows: up } = await client.query(
+      `UPDATE document SET scan_status = 'refused' WHERE document_id = $1 RETURNING ${COLUMNS}`,
+      [documentId],
+    );
+    await emit(client, {
+      key: EVENTS.DOCUMENT_SCANNED,
+      entity: { type: "document", id: documentId },
+      module: moduleFor(doc.entity_type),
+      actor: null,
+      payload: { document_id: documentId, clean: true, refused: err.code },
+    });
+    return up[0];
+  }
   const key = storageKey("vault", ready.type.ext);
   await storage.put(key, ready.buffer);
   const variants = await putVariants(documentId, ready.variants);

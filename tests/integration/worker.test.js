@@ -509,6 +509,95 @@ describe("handler failure paths", () => {
     }
   });
 
+  test("an image from outside too large to process: refused at the door, kept as refused from a mail, settled after its scan (fault of 03/12/2026)", async () => {
+    const zlib = require("node:zlib");
+    const scan = require("../../src/services/media/scan");
+    const storage = require("../../src/services/storage/storage.service");
+    const vault = require("../../src/shared/documents/vault");
+    require("../../src/modules/mailbox/mailbox.events"); // registers mail_attachment
+    // A PNG whose header says 10,000 by 10,000 pixels (100 megapixels, over the 50 the pipeline
+    // takes); its pixels are never decoded, so the file stays a few bytes.
+    const crc = (buf) => {
+      let c = ~0;
+      for (const b of buf) {
+        c ^= b;
+        for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+      }
+      return (~c) >>> 0;
+    };
+    const chunk = (type, data) => {
+      const len = Buffer.alloc(4);
+      len.writeUInt32BE(data.length);
+      const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+      const sum = Buffer.alloc(4);
+      sum.writeUInt32BE(crc(body));
+      return Buffer.concat([len, body, sum]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(10_000, 0);
+    ihdr.writeUInt32BE(10_000, 4);
+    ihdr.set([8, 2, 0, 0, 0], 8);
+    const huge = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("IDAT", zlib.deflateSync(Buffer.alloc(16))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+    const store = (extra) => {
+      const client = pool.connect();
+      return client.then((c) =>
+        atomically(c, () =>
+          vault.store(c, {
+            file: { buffer: huge, originalname: "site-photo.png" },
+            purpose: "attachment",
+            doc_type: "mail_attachment",
+            entity: { type: "mail_message", id: crypto.randomUUID() },
+            stranger: true,
+            actor: null,
+            ...extra,
+          }),
+        ).finally(() => c.release()),
+      );
+    };
+
+    // A person sending it is told at once, as a staff upload is.
+    await expect(store({})).rejects.toMatchObject({ code: "IMAGE_TOO_LARGE", status: 413 });
+
+    // A mail has nobody to tell: the file is kept on its message as refused, and never scanned.
+    const kept = await store({ keep_refused: true });
+    expect(kept.scan_status).toBe("refused");
+    const stored = await one(
+      "SELECT payload->'needs' AS needs FROM event_log WHERE event_key = 'document.stored' AND entity_id = $1",
+      [kept.document_id],
+    );
+    expect(stored.needs).toEqual([]);
+    await expect(vault.serve({ headers: {} }, {}, kept)).rejects.toMatchObject({ code: "DOCUMENT_REFUSED" });
+
+    // One that passed the door (as every stranger's file did before 07/12/2026) is settled by its
+    // scan: refused, not thrown, so the job is not run ten times and the file never reads "being checked".
+    const key = `quarantine/2026/12/${crypto.randomUUID()}.png`;
+    await storage.put(key, huge);
+    const pending = await one(
+      `INSERT INTO document (doc_type, original_name, storage_key, mime, bytes, entity_type, entity_id, sensitivity, scan_status, source)
+       VALUES ('mail_attachment', 'site-photo.png', $1, 'image/png', $2, 'mail_message', $3, 'personal', 'pending', 'upload')
+       RETURNING document_id`,
+      [key, huge.length, crypto.randomUUID()],
+    );
+    jest.spyOn(scan, "scanFile").mockResolvedValue({ clean: true });
+    try {
+      const out = await registry.handlerOf("media-scan")({ data: { document_id: pending.document_id } });
+      expect(out).toMatchObject({ clean: true, scan_status: "refused" });
+    } finally {
+      scan.scanFile.mockRestore();
+    }
+    expect(
+      await one(
+        "SELECT payload->>'refused' AS refused FROM event_log WHERE event_key = 'document.scanned' AND entity_id = $1",
+        [pending.document_id],
+      ),
+    ).toEqual({ refused: "IMAGE_TOO_LARGE" });
+  });
+
   test("a job about a record that does not exist fails at once", async () => {
     const id = crypto.randomUUID();
     for (const queue of ["media-scan", "av-transcode", "media-derive"]) {
