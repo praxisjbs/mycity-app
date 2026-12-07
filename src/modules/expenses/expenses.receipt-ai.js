@@ -78,7 +78,7 @@ async function readInvoice(user, body) {
   const own = doc.entity_type === "expense" && doc.subject_employee_id === user.employee_id;
   if (!staged && !own) throw new AppError("NOT_FOUND", "Document not found", 404, { document_id: ["Upload it again"] });
   if (!ai.FILE_TYPES.includes(doc.mime)) return offInvoice("unreadable");
-  if (doc.scan_status === "pending" || doc.scan_status === "infected") return offInvoice("unreadable");
+  if (doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused") return offInvoice("unreadable");
 
   const { names, idOf } = await offered(pool);
   const data = await storage.get(doc.storage_key);
@@ -211,7 +211,7 @@ async function duplicateNote(actor, payee, amount) {
  * @returns {Promise<{outcome: string, reading?: object, card?: object|null, notes?: string[]}>}
  */
 async function readForChat(actor, doc, db = pool) {
-  if (!ai.FILE_TYPES.includes(doc.mime) || doc.scan_status === "pending" || doc.scan_status === "infected") return { outcome: "unreadable" };
+  if (!ai.FILE_TYPES.includes(doc.mime) || doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused") return { outcome: "unreadable" };
   const { names, idOf } = await offered(db);
   const data = await storage.get(doc.storage_key);
   const got = await run(

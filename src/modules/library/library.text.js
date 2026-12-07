@@ -91,7 +91,7 @@ async function read(documentId, db = pool) {
     [documentId],
   );
   const doc = rows[0];
-  if (!doc || !isLibraryType(doc.doc_type) || doc.scan_status === "pending" || doc.scan_status === "infected") return null;
+  if (!doc || !isLibraryType(doc.doc_type) || doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused") return null;
   if (doc.text_status === "done" || doc.text_status === "empty") return { status: doc.text_status };
   const found = await extract(doc);
   await db.query(

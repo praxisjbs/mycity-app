@@ -884,6 +884,7 @@ rows, and nothing in the code says where anything came from.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · The expiry alert's metric leaves out a file the vault refused (`foundation.md` §11), as it does an infected one. No screen changed.
 - 25/11/2026 · JP · QA Low items BG-022, BG-023, BG-024 and BG-025 (JBS Praxis decisions of 25/11/2026, `docs/qa-audit/LOW-ITEMS-PLAN.md`). Each count names whom it counts: an ⓘ on Headcount, Clocked In Today, My Attendance, the four Team cards, Overdue Tasks ("Overdue tasks of everyone you can see."), My Overdue Tasks, Goals On Track and My Scorecard, and a help term on Team Roster and Attendance This Month; the date line and Clocked In Today's and Present Today's summaries name what they are out of ("22 clocked in, of 25 expected today"). The fixed "Dips are Saturdays, a half day" caption under the attendance chart is gone: it read false whenever the days held something else. An approval alert's title names the record waiting by its reference ("Requisition REQ-2026-0004: waiting 10 days"), through the owning module's search provider (`provider.names`); a sweep refreshes open alerts' titles. §6 Alerts and §10.1 follow.
 - 24/11/2026 · JP · Nothing on Home changed: New Alert Rule and New Report lost their own unsaved-changes call, since every form now asks before it is discarded (`docs/FRONTEND_GUIDE.md` §8.4; QA audit BG-013).
 - 17/11/2026 · JP · Tests only: the `Me` fixtures of `Team.test.tsx` and `createActions.test.ts` carry `ai_available` (`identity.md`, `ai-control.md` §6.7); Home's screens are unchanged.

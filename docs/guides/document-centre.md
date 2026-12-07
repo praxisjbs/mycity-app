@@ -284,6 +284,14 @@ read all use it; nothing else decides.
   uses where one exists.
 - `reach` runs once per request per source (scopes, the team, capabilities, role ids) and is bound
   as parameters; no rule runs per row in JavaScript.
+- **The types reached come first, outside the `CASE`** (`d.doc_type = ANY(...) AND ...`). The
+  planner then reads only the library's own rows through `document_library_idx`. Inside the `CASE`
+  alone it priced every file in the vault (chat files, mail attachments, payslips), and past some tens
+  of thousands of files PostgreSQL compiled the query (JIT) for seconds before running it in
+  milliseconds: the list timed out at 30 seconds on 04/12 and 07/12/2026, and the page was the
+  slowest of the ERP. `document-centre.test.js` holds the list's plan under `jit_above_cost` with
+  15,000 other files in the vault; the pool also opens its connections with `jit=off`
+  (`foundation.md` §14).
 - **Proved, not asserted.** `tests/integration/library-access.test.js` stores documents of every
   library type: about nobody and about three different people, uploaded by three more, normal and
   restricted, on partners and deals a reader owns, works or does not. For the seven system roles, the
@@ -568,6 +576,7 @@ None blocks the build. Each is TB's to decide unless it names another owner.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · §6.3: the library's condition names the types a reader reaches outside its `CASE`, so the list, the figures, the filters, one document and ⌘K read only library rows through `document_library_idx`. Opening the Library on 60,000 files took 4.7 seconds, nearly all of it PostgreSQL compiling the query (JIT), and timed out on production (System Health faults #1 and #3 of 07/12/2026); it now takes about 35 ms. No screen changed.
 - 07/12/2026 · JP · §6.5: Upload Document and Upload New Version take 50 MB (the `document` purpose; it was 15 MB on the server and 25 MB on the form, so a file in between was sent and then refused). The chapter's step and its pictures follow (`foundation.md` §14).
 - 17/11/2026 · JP · §6.2: a leave request's handover note (`leave_handover`, `docs/guides/ess.md` §6) is named in `NOT_IN_LIBRARY`: it opens for the request's person, relief officer and approvers, not on the Library. No screen of the Document Centre changed.
 - 17/11/2026 · TB · The Library made lighter to read: the list takes the page's width and a document opens as a page of its own (`?id=`, Back to Library), the preview on two thirds of the width and Details beside it with Download, View File and Open Record (and PR 2's Document Actions menu) at their top; on a phone the same page replaces the list, Details first. Each desktop row ends in a Download icon. Categories opens a category as its own page too (Back to Categories). The lists' filters are kept for Back. F31 amended for the Document Centre. §2, §3, §10, §11 follow.

@@ -1345,6 +1345,8 @@ async function mailSource(client, mailAttachmentId, channelId, user) {
     throw new AppError("DOCUMENT_SCANNING", "This file is still being checked. Try again in a minute.", 409);
   if (doc.scan_status === "infected")
     throw new AppError("DOCUMENT_INFECTED", "This file failed its virus check and cannot be sent.", 422);
+  if (doc.scan_status === "refused")
+    throw new AppError("DOCUMENT_REFUSED", "This image could not be processed and cannot be sent.", 422);
   const copy = await vault.store(client, {
     file: { buffer: await storage.get(doc.storage_key), originalname: doc.original_name },
     purpose: "attachment",

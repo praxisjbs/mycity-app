@@ -583,6 +583,7 @@ None.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Read Invoice and the disbursement receipt's reading treat a file the vault refused (`foundation.md` §11) as unreadable, as they do an infected one. No screen changed.
 - 25/11/2026 · JP · QA audit BG-018, BG-019, BG-020 (JBS Praxis's decisions of 25/11/2026). An account number of one digit repeated is refused and the modal shows Name Differs when the account name does not hold the payee's name (§6.1 rule 8, `account_name_differs`). Expenses · Disbursements is hidden from readers without `expenses.finance` (§2; `app/src/shell/access.ts` and `src/shared/search/screens.js` together). Possible duplicates are the same requester or the same account, the same amount, within 30 days, not cancelled or rejected; Send Request is refused 409 `EXPENSE_POSSIBLE_DUPLICATE` naming the earlier requests until Send Anyway (`confirm_duplicate` on `ExpenseCreate`, the new `ExpenseSubmit` and the cards), kept as `duplicate_confirmed_at` (migration 8040) and shown to the approvers (§3, §4, §5, §6.8 rules 1 and 2, §7, §10.1, §11). `expenses.test.js` (integration and unit), `expenses-ai.test.js`, `budgets.test.js`, `screens.test.js`, `Expenses.test.tsx`.
 
 - 25/11/2026 · JP · §10.2: on a phone, New Request's Save Draft and Send Request stay pinned in the sheet's footer, as every form in a sheet now does (`docs/FRONTEND_GUIDE.md` §8.4; QA audit BG-021).

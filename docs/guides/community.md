@@ -678,6 +678,7 @@ fields, never in a toast.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Forward to Chat refuses a mail attachment the vault refused (an image too large or too damaged to process, `foundation.md` §11) with `DOCUMENT_REFUSED`, as it refuses an infected one. No screen changed.
 - 07/12/2026 · JP · Send Files takes 50 MB a file (the `attachment` purpose, was 25 MB); §3 step 17 and the failed-file edge case say so, and so does the chapter.
 - 25/11/2026 · JP · QA audit BG-016 and BG-017: an announcement whose audience reaches nobody, or names a department no longer active, is refused 422 on Departments (`AUDIENCE_EMPTY`, `AUDIENCE_DEPARTMENT_INACTIVE`; `announcements.service` `assertAudience`, on create and edit, the AI cards included), and the Departments chips list the active departments only (New Announcement, New Channel and Edit Members share them). §3 step 2, §5, §6, §10.1, §11. Tests: `community.test.js`, `forms.test.tsx`.
 

@@ -90,7 +90,7 @@ async function brandFile(db, documentId) {
     [documentId],
   );
   const doc = rows[0];
-  if (!doc || doc.scan_status === "pending" || doc.scan_status === "infected") return null;
+  if (!doc || doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused") return null;
   const file = { document_id: doc.document_id, buffer: await storage.get(doc.storage_key), mime: doc.mime };
   if (files.size >= MAX_CACHED) files.delete(files.keys().next().value);
   files.set(documentId, file);

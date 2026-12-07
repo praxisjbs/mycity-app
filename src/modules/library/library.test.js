@@ -80,7 +80,9 @@ describe("who sees a row", () => {
 
   test("every source's SQL sits behind its own types and entities, so no cast meets another type's row", () => {
     const { sql, sources } = library.readable(reachOf({ is_ceo: true }), []);
-    expect(sql.startsWith(library.BASE)).toBe(true);
+    // The types reached come first, outside the CASE, so the planner reads only library rows by index.
+    const types = [...new Set(sources.flatMap((s) => s.doc_types))];
+    expect(sql.startsWith(`d.doc_type = ANY(ARRAY['${types.join("', '")}']::text[]) AND ${library.BASE} AND (CASE `)).toBe(true);
     // The CEO reaches every default source; a source with its own rule answers through its own reach.
     expect(sources.every((s) => s.default)).toBe(true);
     for (const s of sources) expect(sql).toContain(`WHEN d.doc_type = ANY(ARRAY['${s.doc_types.join("', '")}']::text[]) AND d.entity_type = ANY(ARRAY['${s.entities.join("', '")}']::text[]) THEN`);

@@ -33,7 +33,7 @@ async function transcode(id) {
     throw new UnrecoverableError(
       `av-transcode: document ${id} is ${doc.mime}, not audio or video`,
     );
-  if (doc.scan_status === "pending" || doc.scan_status === "infected")
+  if (doc.scan_status === "pending" || doc.scan_status === "infected" || doc.scan_status === "refused")
     return { document_id: id, skipped: `scan ${doc.scan_status}` };
 
   const derived = await av.derive({

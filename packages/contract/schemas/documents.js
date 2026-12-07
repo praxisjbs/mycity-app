@@ -59,7 +59,7 @@ const UploadPurpose = z.enum([
 ]);
 
 const DocumentSensitivity = z.enum(["normal", "personal", "restricted"]);
-const DocumentScanStatus = z.enum(["clean", "pending", "infected", "skipped"]);
+const DocumentScanStatus = z.enum(["clean", "pending", "infected", "skipped", "refused"]);
 const DocumentSource = z.enum(["upload", "generated", "import"]);
 const DocumentStatus = z.enum([
   "missing",

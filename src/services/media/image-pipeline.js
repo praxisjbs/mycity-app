@@ -111,6 +111,27 @@ const PROCESSABLE = new Set([
 
 const isProcessable = (type) => Boolean(type) && PROCESSABLE.has(type.mime);
 
+const tooLarge = () =>
+  new AppError("IMAGE_TOO_LARGE", "This image is too large to process.", 413);
+
+/**
+ * Refuse an image over MAX_PIXELS from its header alone, before it is kept: what processImage would
+ * refuse later, told to the sender while they are still there. Nothing is decoded. A header that
+ * cannot be read, and a HEIC photo (read only by decoding it), pass here; processImage decides them.
+ * @param {Buffer} buffer
+ * @param {{mime: string}} type  from sniff()
+ */
+async function assertWithinLimit(buffer, type) {
+  if (!isProcessable(type) || type.mime === TYPES.heic.mime) return;
+  let meta;
+  try {
+    meta = await sharp(buffer, { limitInputPixels: false }).metadata();
+  } catch {
+    return;
+  }
+  if ((meta.width || 0) * (meta.height || 0) > MAX_PIXELS) throw tooLarge();
+}
+
 async function heicToJpeg(buffer) {
   const convert = require("heic-convert");
   try {
@@ -220,12 +241,7 @@ async function processImage(buffer, type, profileName = "document") {
   try {
     meta = await open(source).metadata();
   } catch (err) {
-    if (/pixel limit/i.test(String(err.message)))
-      throw new AppError(
-        "IMAGE_TOO_LARGE",
-        "This image is too large to process.",
-        413,
-      );
+    if (/pixel limit/i.test(String(err.message))) throw tooLarge();
     throw new AppError(
       "IMAGE_UNREADABLE",
       "This image could not be read. It may be damaged.",
@@ -338,6 +354,7 @@ module.exports = {
   PROFILES,
   MAX_PIXELS,
   isProcessable,
+  assertWithinLimit,
   processImage,
   variantKinds,
 };

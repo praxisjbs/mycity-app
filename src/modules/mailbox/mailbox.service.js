@@ -290,6 +290,8 @@ async function ingest(client, a, folder, m) {
         doc_type: "mail_attachment",
         entity: { type: "mail_message", id: row.mail_message_id },
         stranger: true,
+        // An image too large to process stays on the message, named, and opens as refused.
+        keep_refused: true,
         actor: null,
       });
       await repo.insertAttachment(client, {
@@ -892,7 +894,7 @@ async function deliver(q) {
     const files = [];
     for (const id of p.document_ids || []) {
       const doc = await vault.get(pool, id);
-      if (doc && doc.scan_status !== "infected") {
+      if (doc && doc.scan_status !== "infected" && doc.scan_status !== "refused") {
         files.push({
           filename: doc.original_name || "attachment",
           contentType: doc.mime,

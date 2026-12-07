@@ -314,7 +314,7 @@ document          document_id, doc_type, title, original_name, storage_key, mime
                   content_hash (sha256 of the master as stored), version, supersedes_id,
                   entity_type, entity_id            ← attached to any record, like tasks
                   sensitivity (normal|personal|restricted), locked_at, expires_on,
-                  scan_status (clean|pending|infected|skipped), source (upload|generated|import),
+                  scan_status (clean|pending|infected|skipped|refused), source (upload|generated|import),
                   number (when the type is numbered, §7), uploaded_by, created_at
 document_variant  document_id, kind (avif-320, webp-960, poster, opus…), storage_key, bytes
 ```
@@ -352,6 +352,12 @@ The proxy → Express → multer size chain is set once in `ops/nginx/mycity.con
 **Public uploads** (CVs, candidate documents from M4/M5) land in `media/quarantine/` with
 `scan_status = pending`; the `media-scan` job runs ClamAV (`clamd`, installed by `ops/provision`)
 and only then moves the file into the vault. A staff user never opens an unscanned stranger's file.
+An image over the pipeline's 50 megapixels is refused at the door from its header alone (413, as a
+staff upload is); a mail, with nobody to tell, keeps it on its message as `refused` (`keep_refused`).
+One the pipeline still refuses after a clean scan (too large, damaged) becomes `refused` and stays in
+quarantine: never served (410 `DOCUMENT_REFUSED`), never read, and its job is not retried, since no
+retry changes the file. `scripts/ops/recheck-scans.js` runs the scan once more for files left
+pending.
 
 **Sizes** (`shared/http/body-limits.js`, held together by `tests/unit/upload-limits.test.js`): staff
 `document` and `attachment` uploads take 50 MB (JBS Praxis, 07/12/2026: proposals run larger than
@@ -792,7 +798,7 @@ fails at the first query. Everything else in each table is the migration's call.
 | `home_alert` (Home, M1) | `home_alert_id` uuid PK, `home_alert_rule_id` FK, `subject_type`, `subject_id` text, `title`, `trigger`, `severity`, `over_by` numeric, `raised_at`, `last_seen_at`, `escalated_at`, `cleared_at`, `cleared_by`, `outcome` (`cleared` / `dismissed`), `note`, `subject_employee_id` (1150, written by `raise()` from its `subject_employee_id`; scopes the Alerts list, and `mayClear()` holds the clearer's scope to it and refuses the clearer's own, the CEO excepted), `due_on` (1151, a deadline's date, written by `raise()` from its `due_on`); UNIQUE (`home_alert_rule_id`, `subject_type`, `subject_id`) WHERE `cleared_at IS NULL`. `raise()` reads a value by the metric's `kind`: a `count` breaches at the threshold and `over_by` is how far past it, a `deadline` (days left) breaches at the threshold or fewer and `over_by` is the days left, 0 on the day and below 0 once passed; with `since` (the breach's latest evidence) it does not raise again a breach a person closed after it (`cleared_by` set), for a deadline only one about the same `due_on`. It reads the rule again in its own transaction (`FOR SHARE`), so a rule switched off since the caller loaded it raises nothing. `closeForRule()` dismisses a switched-off rule's open alerts with `cleared_by` NULL and the note "Rule switched off", audited as `home.alert_cleared` with `rule_off` | `shared/alerts` |
 
 | `setting` (0050) | `key` PK, `value` jsonb. The letterhead and mail read `organisation.profile` (`name`, `address`, `phone`, `email`, `website`) | `shared/documents/generate` |
-| `document` (0080) | `document_id` uuid PK, `doc_type`, `title`, `original_name`, `storage_key` UNIQUE, `mime`, `bytes`, `content_hash` (NULL until rendered), `version`, `supersedes_id`, `is_current`, `entity_type`, `entity_id` text, `subject_employee_id`, `sensitivity` (`normal` / `personal` / `restricted`), `locked_at`, `expires_on`, `scan_status` (`clean` / `pending` / `infected` / `skipped`), `source` (`upload` / `generated` / `import`), `number` UNIQUE, `template_key`, `template_version`, `render_status` (NULL / `pending` / `done` / `failed`), `render_html`, `render_error`, `width`, `height`, `duration_ms`, `uploaded_by`, `created_at` | `shared/documents/vault`, `generate` |
+| `document` (0080) | `document_id` uuid PK, `doc_type`, `title`, `original_name`, `storage_key` UNIQUE, `mime`, `bytes`, `content_hash` (NULL until rendered), `version`, `supersedes_id`, `is_current`, `entity_type`, `entity_id` text, `subject_employee_id`, `sensitivity` (`normal` / `personal` / `restricted`), `locked_at`, `expires_on`, `scan_status` (`clean` / `pending` / `infected` / `skipped` / `refused`, 0520), `source` (`upload` / `generated` / `import`), `number` UNIQUE, `template_key`, `template_version`, `render_status` (NULL / `pending` / `done` / `failed`), `render_html`, `render_error`, `width`, `height`, `duration_ms`, `uploaded_by`, `created_at` | `shared/documents/vault`, `generate` |
 | `document_variant` (0080) | `document_variant_id`, `document_id`, `kind` (`webp-320`, `avif-960`, `opus`, `mp4-720`, `poster`), `storage_key` UNIQUE, `mime`, `bytes`, `width`, `height`, `created_at`; UNIQUE (`document_id`, `kind`) | `shared/documents/vault` |
 | `template_version` (0080) | `template_version_id`, `kind` (`document` / `email`), `key`, `version`, `subject`, `title`, `body`, `format` (`html` / `markdown`), `created_by`, `created_at`; UNIQUE (`kind`, `key`, `version`). Version 0 is the shipped file; no row for it | `shared/templates/template-store` |
 | `import_batch` (0085) | `import_batch_id` uuid PK, `number` UNIQUE, `importer_key`, `document_id`, `file_name`, `sheet`, `header_row`, `mapping` jsonb, `options` jsonb, `status` (`uploaded` / `mapped` / `previewed` / `committed` / `reverted` / `failed`), `stats` jsonb, `created_by`, `created_at`, `previewed_at`, `committed_at`, `committed_by`, `reverted_at`, `reverted_by` | `shared/import` |

@@ -544,6 +544,9 @@ interface copy; the copy rules apply to the chrome around them.
 - **Offline**: not supported; the draft is kept.
 - **Dangerous attachment types**: refused by the mime policy; inbound ones are listed but not opened
   inline.
+- **An inbound image too large to process** (over 50 megapixels, or damaged): kept on its message,
+  named, as a `refused` file; opening it says it could not be processed, and it is never forwarded
+  (`foundation.md` §11). The sender is not told.
 - **Signature with gaps**: no mobile on the record, or hidden: no mobile line and no WhatsApp link.
   No office line, no website, no address, no links: each line is left out, never shown empty.
 - **Signature cannot be built** (the record cannot be read at that moment): the message still
@@ -606,6 +609,7 @@ interface copy; the copy rules apply to the chrome around them.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · §11: an inbound image the pipeline cannot process stays on its message as `refused` (`vault.store`'s `keep_refused`) instead of waiting "still being checked" for ever while its scan job failed ten times (System Health fault #2 of 07/12/2026); Forward leaves it out, as it does an infected file.
 - 07/12/2026 · JP · An attachment stays at 25 MB while staff uploads elsewhere take 50 MB: `POST /attachments` narrows the `attachment` purpose with `MAIL_ATTACHMENT_CAP` (a mail server refuses a message much over 25 MB) and the Composer names 25 MB itself. Nothing a person sees changed.
 - 25/11/2026 · JP · QA BG-046 sweep: the toast after scheduling a mail ("Scheduled for 26/11/2026 08:00") is drawn with the shared `formatDateTime`, in Lagos time, rather than cut from the timestamp's text (`Composer.tsx`). It reads the same; nothing else changed.
 - 24/11/2026 · JP · From the 23/11 staging faults brief (fault #1, `MAIL_AUTH_FAILED: password` at `POST /mailbox/connection`): a password the mail server refuses is answered on the field as before and no longer recorded on System Health, in Connect Mailbox and wherever the mail errors are read (§11). `mailbox.test.js`.
