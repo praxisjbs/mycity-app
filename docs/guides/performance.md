@@ -10,7 +10,7 @@
 | Capabilities | `goals.organisation` (record the organisational goals), `goals.company` (set the company objectives and key results), `goals.function` (set a function's objectives, key results and KPIs and send its quarter plan), `goals.confirm` (confirm the month's key result scores), `goals.view_all` (read the whole organisational and company plan, §6.23), `performance.manage` (run the cycle: quarters and their rules, monthly rounds, reviewer changes, conduct, PIPs, probation outcomes, imports) |
 | Screens (PROGRESS.md rows) | #29 Goals, #30 Targets (labelled Scorecards), #31 KPIs, #32 Reviews, #33 Analytics, #10 My Performance |
 | Status | Agreed |
-| Last changed | 13/11/2026 |
+| Last changed | 07/12/2026 |
 
 Sources, all read in full on 22/10/2026: MyCity's own **MyCityApp Q4 2026 OKRs V2** workbook (11
 sheets: the CEO's decisions, Company OKRs, the Q4 Scorecard roll-up, the four function sheets with
@@ -1920,6 +1920,7 @@ PR 4 each add entries), `src/shared/search/actions.js` (each adds its ⌘K actio
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · A check-in's Add Evidence field names its 15 MB (`performance_evidence`) itself, since the upload field's default is now 50 MB. Nothing a person sees changed.
 - 25/11/2026 · JP · QA audit BG-022 (F12a): the Scorecards tile has help naming what it counts (every status of the quarter), so it can read more than Agreed and Awaiting Agreement together (§10.1).
 - 25/11/2026 · JP · QA BG-046 sweep: a task's Due on a review and on Goals, and a check-in's "Sent" date, are the Lagos day of the timestamp (`formatDate` on the whole timestamp), not its UTC day, which read a day early for anything after 23:00 UTC (`ReviewPage.tsx`, `Goals.tsx`, `CheckIn.tsx`). No rule changed.
 - 24/11/2026 · JP · BG-012 (QA audit F77b): a rating can rest on a small part of the scorecard, so every score to date now carries its coverage, the weight of the lines scored of the weight of every line (§6.9). Written when a review closes, on the review and the scorecard (migration 2330, which fills the reviews already closed), and shown as "32.5 of 100 scored" beside Score and Rating on the review, the scorecard, My Performance (under Rating) and the review's PDF, its meaning behind a help term (§10.1). Contract: `weight_scored`, `weight_total` on `Review`, `Scorecard` and My Performance's scorecard, `coverage` in `ReviewSummaryVars`. The rating rules do not change (P16): no Not Rated threshold.

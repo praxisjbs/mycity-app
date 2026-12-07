@@ -10,7 +10,7 @@
 | Capabilities | `partnerships.configure` (the Categories tab: categories, their agreement templates, delivery checklists and custom fields; pipeline stages and lists; proof points; saved proposal templates); `partnerships.money` (see and enter commission, the merchant's take and returns; import returns) |
 | Screens (PROGRESS.md rows) | #50 Pipeline, #51 Partners, #52 Leads, #53 Proposals, #54 Contracts & MOUs, #55 Analytics; new: Partnerships · Categories and Public · Proposal (ratified 05/11/2026; PR 1 registers them in the next two free PROGRESS rows, #104 and #105 while free, and corrects this guide if another milestone took one first); changes to My Workspace (#4 Today, #5 Tasks, #6 Calendar, #101 Projects), Settings · Approvals (#72), Settings · Imports (#93), Home, Mailbox, Public · Sign Offer and Verify Document |
 | Status | Built |
-| Last changed | 16/11/2026 |
+| Last changed | 07/12/2026 |
 
 ---
 
@@ -2076,6 +2076,7 @@ counterparts; every list query has `page` and `q` only from `common.js`, never a
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Upload Document, a signed copy and an agreement's file, all through the `attachment` purpose, take 50 MB (was 25 MB), so a proposal or a deck fits; a larger one is shared as a link. The studio's cover, logo and replacement photographs name their 10 MB (`photo`) themselves, since the upload field's default is now 50 MB. The chapter's step says so (`foundation.md` §14).
 - 25/11/2026 · JP · QA Low items (BG-033 to BG-038): the Owner filter offers a leaver who still owns records, tagged
   Left (F06e, new `GET /owners`, `OwnerPage`); New Partner's signed copy is recorded as its agreement (F07b);
   `review` reads In Approval and the In Approval chip lists what its card counts (F07c, `AgreementStatusFilter`
