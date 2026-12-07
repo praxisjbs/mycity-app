@@ -27,9 +27,8 @@ import {
   useContractForm,
 } from "@mycity/ui";
 
-/** What the vault keeps for a document, and its limit (mime-policy.js `document`, 25 MB). */
+/** What the vault keeps for a document (mime-policy.js `document`); its size limit is the field's own, 50 MB. */
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx";
-const MAX_BYTES = 25 * 1024 * 1024;
 const KINDS = "PDF, Word, Excel or a photo";
 const MAX_TAGS = 8;
 
@@ -59,7 +58,7 @@ function FileField({ file, onFile, message }: { file: DocumentRef | null; onFile
       {file ? (
         <FileRow name={file.file_name} sizeBytes={file.size_bytes} action={<Button onClick={() => onFile(null)}>Replace File</Button>} />
       ) : (
-        <UploadField purpose="document" upload={upload} accept={ACCEPT} maxBytes={MAX_BYTES} multiple={false} kinds={KINDS} compact onUploaded={(docs) => onFile(docs[0] ?? null)} />
+        <UploadField purpose="document" upload={upload} accept={ACCEPT} multiple={false} kinds={KINDS} compact onUploaded={(docs) => onFile(docs[0] ?? null)} />
       )}
     </Field>
   );

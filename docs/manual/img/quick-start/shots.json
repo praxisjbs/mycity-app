@@ -1,7 +1,7 @@
 {
   "qs-add-employee": {
     "spec": "ecaa81f3ffa184d4",
-    "source": "2c0b899ed3d29df1",
+    "source": "7d465d304b01b1ae",
     "devices": [
       "desktop",
       "phone"
@@ -9,7 +9,7 @@
   },
   "qs-add-lead": {
     "spec": "48889f8a9b486996",
-    "source": "63f24ffea567249a",
+    "source": "d5e7566cd57f9091",
     "devices": [
       "desktop",
       "phone"
@@ -25,7 +25,7 @@
   },
   "qs-agree": {
     "spec": "663deb49e9bb88ca",
-    "source": "f5933bf145fce773",
+    "source": "ab90113037dbd17a",
     "devices": [
       "desktop",
       "phone"
@@ -33,7 +33,7 @@
   },
   "qs-agreement": {
     "spec": "46d926cf44de79b9",
-    "source": "63f24ffea567249a",
+    "source": "d5e7566cd57f9091",
     "devices": [
       "desktop",
       "phone"
@@ -57,7 +57,7 @@
   },
   "qs-approve-commitments": {
     "spec": "670035074f4610c2",
-    "source": "d1915b641f3b2821",
+    "source": "622a81c8492dc43d",
     "devices": [
       "desktop",
       "phone"
@@ -65,7 +65,7 @@
   },
   "qs-approve-leave": {
     "spec": "f974e711363d9efc",
-    "source": "cb424bd6d6f329f4",
+    "source": "257acb6df6c11afc",
     "devices": [
       "desktop",
       "phone"
@@ -81,7 +81,7 @@
   },
   "qs-check-in": {
     "spec": "590035331c4ca0f0",
-    "source": "f7b7b5f07b5e7f0c",
+    "source": "1c6d0680144c1b64",
     "devices": [
       "desktop",
       "phone"
@@ -89,7 +89,7 @@
   },
   "qs-clock-in": {
     "spec": "51edfe0fed8ea055",
-    "source": "87b6583d73fcbe81",
+    "source": "ff255ab8c0f6a9d2",
     "devices": [
       "desktop",
       "phone"
@@ -97,7 +97,7 @@
   },
   "qs-close-review": {
     "spec": "604a2fce10313447",
-    "source": "d1915b641f3b2821",
+    "source": "622a81c8492dc43d",
     "devices": [
       "desktop",
       "phone"
@@ -113,7 +113,7 @@
   },
   "qs-department-head": {
     "spec": "068ea5be43f180ff",
-    "source": "2c0b899ed3d29df1",
+    "source": "7d465d304b01b1ae",
     "devices": [
       "desktop",
       "phone"
@@ -129,7 +129,7 @@
   },
   "qs-import": {
     "spec": "402734ecb1661d71",
-    "source": "2c0b899ed3d29df1",
+    "source": "7d465d304b01b1ae",
     "devices": [
       "desktop",
       "phone"
@@ -145,7 +145,7 @@
   },
   "qs-log-interaction": {
     "spec": "2866c5e00fda28af",
-    "source": "63f24ffea567249a",
+    "source": "d5e7566cd57f9091",
     "devices": [
       "desktop",
       "phone"
@@ -161,7 +161,7 @@
   },
   "qs-mail": {
     "spec": "6412fe26f671c6a8",
-    "source": "2ea78ab68dada30f",
+    "source": "5f0adfdd43a2fb3a",
     "devices": [
       "desktop",
       "phone"
@@ -201,7 +201,7 @@
   },
   "qs-quarter": {
     "spec": "38fab6013ca027ea",
-    "source": "d1915b641f3b2821",
+    "source": "622a81c8492dc43d",
     "devices": [
       "desktop",
       "phone"
@@ -209,7 +209,7 @@
   },
   "qs-report-month": {
     "spec": "6e78bdb9be20b6f0",
-    "source": "d1915b641f3b2821",
+    "source": "622a81c8492dc43d",
     "devices": [
       "desktop",
       "phone"
@@ -217,7 +217,7 @@
   },
   "qs-request-leave": {
     "spec": "0db81a71cb5f5bc5",
-    "source": "ea506a2b0a5379fc",
+    "source": "a54f7924ec2548b9",
     "devices": [
       "desktop",
       "phone"
@@ -233,7 +233,7 @@
   },
   "qs-score-review": {
     "spec": "dea01acb415b7670",
-    "source": "d1915b641f3b2821",
+    "source": "622a81c8492dc43d",
     "devices": [
       "desktop",
       "phone"
@@ -249,7 +249,7 @@
   },
   "qs-send-proposal": {
     "spec": "ebe5e4751c49aeea",
-    "source": "63f24ffea567249a",
+    "source": "d5e7566cd57f9091",
     "devices": [
       "desktop",
       "phone"

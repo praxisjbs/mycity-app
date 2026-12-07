@@ -33,7 +33,7 @@
   },
   "expenses-my-requests": {
     "spec": "7f0bf56945de389e",
-    "source": "8e6777bdfed03074",
+    "source": "f6ceb6c0cf2dc657",
     "devices": [
       "desktop",
       "phone"
@@ -41,7 +41,7 @@
   },
   "expenses-new-request": {
     "spec": "6ee0737bc287c321",
-    "source": "8e6777bdfed03074",
+    "source": "f6ceb6c0cf2dc657",
     "devices": [
       "desktop",
       "phone"

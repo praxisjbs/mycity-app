@@ -32,8 +32,8 @@ interface Travelling {
   file?: File;
 }
 
-/** 25 MB: what the vault takes, and what a phone photograph fits inside. */
-const MAX_BYTES = 25 * 1024 * 1024;
+/** 50 MB: the most the system takes (UPLOAD_HARD_CAP). A purpose may take less, and the server says so in words. */
+const MAX_BYTES = 50 * 1024 * 1024;
 
 /** A limit as a person reads it: 15 MB, not 15.0 MB. */
 const limitOf = (bytes: number) => formatBytes(bytes).replace(/\.0 /, " ");
@@ -58,7 +58,7 @@ export interface UploadFieldProps {
   multiple?: boolean;
   /** What the picker offers, as extensions (".pdf,.jpg"). */
   accept?: string;
-  /** The biggest file taken; 25 MB unless set. */
+  /** The biggest file taken; 50 MB unless set. */
   maxBytes?: number;
   /** Called with the documents once they have all arrived. */
   onUploaded?: (docs: DocumentRef[]) => void;

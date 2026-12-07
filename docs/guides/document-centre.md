@@ -10,7 +10,7 @@
 | Capabilities | `documents.manage` (the Categories tab: categories and who sees each; see, edit, replace and archive every company document) |
 | Screens (PROGRESS.md rows) | #113 Library (PR 1, built 16/11/2026; PR 2's writes 17/11/2026); #114 Categories (PR 2, built 17/11/2026) |
 | Status | Agreed |
-| Last changed | 17/11/2026 |
+| Last changed | 07/12/2026 |
 
 **This guide is the Document Centre's single source of truth.** It was planned with TB on 16/11/2026
 from a study of the vault as built (63 document types, 25 module read rules) and nine answers TB gave
@@ -316,7 +316,7 @@ person uploaded leaves the rule as it was. Narrowing an audience hides its docum
 ### 6.5 Upload, edit, versions, archive (D5, D11)
 
 - **Upload Document** takes PDF, pictures, Word and Excel files (the upload engine's `document`
-  purpose), 25 MB at most. The file is staged (`POST /documents`), then `POST /library/documents`
+  purpose), 50 MB at most (JBS Praxis, 07/12/2026; it was 15 MB on the server and 25 MB on the form). The file is staged (`POST /documents`), then `POST /library/documents`
   runs one transaction in `library.service`: allocate `DOC-` from `numbering.allocate("document")`,
   insert `company_document`, `vault.claim` the staged file as `company_document` with that row as its
   entity, set its title and expiry through the vault, `emit("company_document.uploaded")`.
@@ -568,6 +568,7 @@ None blocks the build. Each is TB's to decide unless it names another owner.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · §6.5: Upload Document and Upload New Version take 50 MB (the `document` purpose; it was 15 MB on the server and 25 MB on the form, so a file in between was sent and then refused). The chapter's step and its pictures follow (`foundation.md` §14).
 - 17/11/2026 · JP · §6.2: a leave request's handover note (`leave_handover`, `docs/guides/ess.md` §6) is named in `NOT_IN_LIBRARY`: it opens for the request's person, relief officer and approvers, not on the Library. No screen of the Document Centre changed.
 - 17/11/2026 · TB · The Library made lighter to read: the list takes the page's width and a document opens as a page of its own (`?id=`, Back to Library), the preview on two thirds of the width and Details beside it with Download, View File and Open Record (and PR 2's Document Actions menu) at their top; on a phone the same page replaces the list, Details first. Each desktop row ends in a Download icon. Categories opens a category as its own page too (Back to Categories). The lists' filters are kept for Back. F31 amended for the Document Centre. §2, §3, §10, §11 follow.
 - 17/11/2026 · TB · PR 2 built: company documents, categories with an audience, tags, Upload Document, Edit Details, Upload New Version, Archive and Restore; Document Centre · Categories (#114); the files' text and search inside them; the letterhead as PDF and Word; expiry reminders and Home's alert; Praxis AI's read, summary and three cards; staging's seed. Brought in line with what was built: §2 and the header (row #114), §4 (`company_document`'s CHECK and its uploader), §5 (`GET /categories/:id`, the letterhead's `ExportFile`, `archived` and the roles picker), §6.2 (a source's `number`, `archived`, `area_label`), §6.4 (the rule in `library.access.js`; archived for keepers alone), §6.5 (a new version is claimed and followed, not superseded; `vault.setDetails`; Edit Details' refusals), §6.7 (the job, ⌘K's columns), §6.8 (`blank: true`), §7, §9 (the cards' keys), §10 (where the actions sit) and §11 (empty states).

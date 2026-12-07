@@ -41,7 +41,7 @@
   },
   "public-assessment-file": {
     "spec": "b71d852a0f0e5354",
-    "source": "fbfae55d99997cb1",
+    "source": "ba57ec5a18149e8d",
     "devices": [
       "desktop",
       "phone"
@@ -49,7 +49,7 @@
   },
   "public-assessment-question": {
     "spec": "75e88a48e2c6803b",
-    "source": "fbfae55d99997cb1",
+    "source": "ba57ec5a18149e8d",
     "devices": [
       "desktop",
       "phone"
@@ -57,7 +57,7 @@
   },
   "public-assessment-start": {
     "spec": "7f13a051832c0a7f",
-    "source": "fbfae55d99997cb1",
+    "source": "ba57ec5a18149e8d",
     "devices": [
       "desktop",
       "phone"
@@ -65,7 +65,7 @@
   },
   "public-assessment-submit": {
     "spec": "5381b60be50114be",
-    "source": "fbfae55d99997cb1",
+    "source": "ba57ec5a18149e8d",
     "devices": [
       "desktop",
       "phone"

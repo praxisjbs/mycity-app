@@ -10,7 +10,7 @@
 | Capabilities | none; the builder and People · Departments are the `people` grant and the viewer every member of staff |
 | Screens (PROGRESS.md rows) | #92 People · Organogram, #91 ESS · Org Chart (ratified 15/10/2026), #103 People · Departments (JBS Praxis, 27/10/2026) |
 | Status | Built |
-| Last changed | 16/11/2026 |
+| Last changed | 07/12/2026 |
 
 This guide was written from a brainstorm with the client representative on 13/10/2026. The two
 screens it describes are a **proposed addition** to the approved screen inventory (MILESTONES §18,
@@ -534,6 +534,7 @@ while the seat is empty, Etudor Edidiong (Program Manager) answers for them (§6
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Nothing on the Organogram changed: the employee record's Documents tab and a leave request's handover note take 50 MB (was 15 MB), and the drop box reads so (`foundation.md` §14).
 - 25/11/2026 · JP · Nothing on the Organogram changed: Add Employee and Edit Record now refuse a start before the 18th birthday, check the pension PIN and warn on pay below the minimum wage, rules kept in `docs/guides/foundation.md` §6.16 (QA audit BG-043, BG-044, BG-045).
 - 25/11/2026 · JP · QA BG-041 (F37b): Close Role on an open role's Edit Open Role, on desktop and on a phone's focused vacant seat; asked first, and refused while anyone reports to it, on screen and by the server, which also refuses a department's head role (`SEAT_HAS_REPORTS`, `SEAT_HEADS_DEPARTMENT`, 409; §5, §6, §9, §10, §11). A reverted staff import still closes the seats it made. QA BG-047: `employees.list` gives the assistant each row's `employment_status` in People's words (§9). Tests: `tests/integration/organisation.test.js`, `tests/integration/assistant.test.js`, `app/src/features/organogram/OrgTree.test.tsx`.
 - 24/11/2026 · JP · QA BG-005 (JBS Praxis decision): a line manager who has left no longer holds up their reports' requests: `employee_effective_manager` (new `migrations/1161_effective_manager_skips_leavers.sql`) passes over a manager who is archived, left or suspended to the next active manager above them, or nobody (then the CEO), as it already did for a vacant seat (§4, §6, §11). Approvals (`shared/workflow/approvers.js`), team scope, the managers' notifications and the performance reviewer read it. Nothing on the Organogram or Org Chart changed. `tests/integration/workflow.test.js` ("a line manager who has left").

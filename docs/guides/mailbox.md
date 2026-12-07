@@ -10,7 +10,7 @@
 | Capabilities | `mailbox.signature` (Configure Signature): the company links and what shows on everyone's signature (§8) |
 | Screens (PROGRESS.md rows) | #18 Inbox, #19 Sent, #20 Drafts, #21 Archive, #22 Spam, #23 Trash, #94 Signature; the staff mail server's settings under Settings · Integrations (#77, `docs/guides/integrations.md`); the brand files under Settings · Organisation (#69, `docs/guides/foundation.md`) |
 | Status | Built |
-| Last changed | 23/10/2026 |
+| Last changed | 07/12/2026 |
 
 Sources: MILESTONES §6.5 and D6; REUSE_MAP §2.5; the internal workflow meeting of 12 October 2026.
 The demo (`demo.html`, Mailbox) was updated the same day with the composer described here. Email
@@ -304,7 +304,9 @@ Attachments are read through `GET /api/v1/documents/:id/content`; the vault rule
 - Schedule send times are Lagos time on the 24 hour clock; the date is day-first.
 - HTML mail is sanitised; scripts never run; remote content loads only on request or for a trusted
   sender, and the count of what was held back is honest (every fetching attribute and style `url()`).
-- Attachments: 25 MB each through the upload engine; types by the mime policy.
+- Attachments: 25 MB each through the upload engine (the route narrows `attachment`, which staff
+  uploads elsewhere take to 50 MB, with `MAIL_ATTACHMENT_CAP`: a mail server refuses a message much
+  over 25 MB); types by the mime policy.
 - Spam bodies are not rendered, and a spam mail's attachments are never forwarded to a chat.
 - Copy: Title Case chrome, no em dashes, day-first dates.
 - **Signatures** (TB, 19/10/2026):
@@ -604,6 +606,7 @@ interface copy; the copy rules apply to the chrome around them.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · An attachment stays at 25 MB while staff uploads elsewhere take 50 MB: `POST /attachments` narrows the `attachment` purpose with `MAIL_ATTACHMENT_CAP` (a mail server refuses a message much over 25 MB) and the Composer names 25 MB itself. Nothing a person sees changed.
 - 25/11/2026 · JP · QA BG-046 sweep: the toast after scheduling a mail ("Scheduled for 26/11/2026 08:00") is drawn with the shared `formatDateTime`, in Lagos time, rather than cut from the timestamp's text (`Composer.tsx`). It reads the same; nothing else changed.
 - 24/11/2026 · JP · From the 23/11 staging faults brief (fault #1, `MAIL_AUTH_FAILED: password` at `POST /mailbox/connection`): a password the mail server refuses is answered on the field as before and no longer recorded on System Health, in Connect Mailbox and wherever the mail errors are read (§11). `mailbox.test.js`.
 - 17/11/2026 · JP · While AI is switched off on AI Control, or the month's cap on all AI is reached (`Me.ai_available` false), the hub hides Write With AI (with Tidy Email and Dictate) in the composer and Summarise Thread; the form beside it is how the work is done (`ai-control.md` decisions 36 to 38, §6.7).

@@ -50,6 +50,14 @@ const AUG = "2026-08-01";
 const SEP = "2026-09-01";
 const OCT = "2026-10-01";
 const NOV = "2026-11-01";
+/**
+ * The first of next month in Lagos: a version that "starts later" has to be ahead of today, whenever
+ * the suite runs (Configurations refuses a day in the past, so a fixed date stops working once its day goes by).
+ */
+const LATER = (() => {
+  const [year, month] = lagos.today().split("-").map(Number);
+  return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+})();
 
 /** A TEST SOURCE, labelled: no instrument says any of the test rates (§6.12 rule 12 asks every version for one). */
 const TEST_SOURCE = { source_title: "TEST SOURCE, not a law", source_section: "Test section 1", source_checked_on: "2026-08-01" };
@@ -659,16 +667,16 @@ describeDb("the advanced option against the real migrations", () => {
   });
 
   test("a past month keeps its figures when a new version starts later, and switching off waits for its day", async () => {
-    const raised = await as("ops").post("/statutory/rates", { ...TEST_RATES.pension_employee, rate: "8", effective_from: "2026-12-01" });
+    const raised = await as("ops").post("/statutory/rates", { ...TEST_RATES.pension_employee, rate: "8", effective_from: LATER });
     expect(raised.status).toBe(201);
     await as("ops").post(`/payroll/runs/${runs.oct}/compute`);
     expect((await lines(runs.oct, "ada")).find((l) => l.code === "pension_employee").amount).toBe("22500.00");
-    expect((await as("ops").del("/statutory/rates/pension_employee/versions/2026-12-01")).status).toBe(204);
-    const off = await as("ops").patch("/payroll/settings", { effective_from: "2026-12-01", advanced_enabled: false });
+    expect((await as("ops").del(`/statutory/rates/pension_employee/versions/${LATER}`)).status).toBe(204);
+    const off = await as("ops").patch("/payroll/settings", { effective_from: LATER, advanced_enabled: false });
     expect(off.status).toBe(200);
     expect(off.body).toMatchObject({ advanced_enabled: true, advanced_has_been_on: true });
-    expect(off.body.next).toMatchObject({ advanced_enabled: false, pay_day: 28, effective_from: "2026-12-01" });
-    expect((await as("ops").del("/payroll/settings/versions/2026-12-01")).status).toBe(204);
+    expect(off.body.next).toMatchObject({ advanced_enabled: false, pay_day: 28, effective_from: LATER });
+    expect((await as("ops").del(`/payroll/settings/versions/${LATER}`)).status).toBe(204);
     // The Salary Structure stays reachable: the option has been on.
     expect((await as("ops").get("/salary-structure/grades")).status).toBe(200);
   });
@@ -863,7 +871,7 @@ describeDb("the advanced option against the real migrations", () => {
     ]);
     const removed = (await q(`SELECT payload FROM event_log WHERE event_key = 'statutory_rate.removed' ORDER BY occurred_at`)).rows.map((r) => r.payload);
     expect(removed.map((p) => [p.item, p.effective_from, p.rows])).toEqual([
-      ["pension_employee", "2026-12-01", 1],
+      ["pension_employee", LATER, 1],
       ["nhf", "2027-02-01", 1],
       ["nhf", "2027-03-01", 1],
       ["paye", "2027-02-01", 3],

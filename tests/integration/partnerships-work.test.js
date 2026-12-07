@@ -185,7 +185,7 @@ describeDb("partnerships: work connected to a partner", () => {
       const project = ok(await as("staff").post("/projects", { name: "Food Fair Launch", lead_id: lead }), 201);
       expect(project.partner_link).toMatchObject({ lead_id: lead, deal_id: null, name: "Lekki Food Fair" });
       const event = ok(
-        await as("staff").post("/calendar", { title: "Tasting with the organisers", starts_at: "2026-12-01T10:00:00Z", ends_at: "2026-12-01T11:00:00Z", lead_id: lead, deal_id: leadDeal }),
+        await as("staff").post("/calendar", { title: "Tasting with the organisers", starts_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), ends_at: new Date(Date.now() + 3 * 86_400_000 + 3_600_000).toISOString(), lead_id: lead, deal_id: leadDeal }),
         201,
       );
       expect(event.partner_link).toMatchObject({ lead_id: lead, deal_id: leadDeal, name: "Lekki Food Fair" });

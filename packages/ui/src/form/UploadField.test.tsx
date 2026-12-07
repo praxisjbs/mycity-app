@@ -69,6 +69,18 @@ describe("UploadField", () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
+  it("takes a proposal of 50 MB by default, and refuses one a byte over", async () => {
+    const MB = 1024 * 1024;
+    const upload = vi.fn(fine);
+    const { container } = render(<UploadField purpose="attachment" upload={upload} />);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, file("proposal.pdf", 50 * MB));
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    await userEvent.upload(input, file("too-big.pdf", 50 * MB + 1));
+    expect(await screen.findByText("Larger than 50 MB")).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
   it("says in words when one file fails, and keeps the others", async () => {
     const upload: Uploader = ({ file: f }) => (f.name === "bad.pdf" ? Promise.reject(new Error("Upload failed. Try again.")) : Promise.resolve(doc(f.name)));
     const { container } = render(<UploadField purpose="receipt" upload={upload} />);

@@ -334,7 +334,7 @@ document_variant  document_id, kind (avif-320, webp-960, poster, opus…), stora
 ### 5.2 Upload
 
 ```
-multipart (memory, 25 MB hard cap; per-type caps tighter)
+multipart (memory, 50 MB hard cap; per-purpose caps tighter, and multer stops reading at the purpose's)
   → sniff.js        type from the bytes (magic numbers), never from the extension or the browser
   → mime-policy.js  allow-list per purpose; no html, svg, xml, js anywhere (praxis vault.mime rule)
   → safe-name.js    original name kept for display only; storage key is <uuid>.<ext from sniff>
@@ -346,12 +346,20 @@ multipart (memory, 25 MB hard cap; per-type caps tighter)
 ```
 
 The proxy → Express → multer size chain is set once in `ops/nginx/mycity.conf`
-(`client_max_body_size 30m`, `docs/runbooks/proxy.md`) and `middleware/upload.js`, the "works locally, fails live 413" pixie documents in
+(`client_max_body_size 60m`, `docs/runbooks/proxy.md`) and `middleware/upload.js`, the "works locally, fails live 413" pixie documents in
 `docs/UPLOAD_SIZE_LIMITS.md`.
 
 **Public uploads** (CVs, candidate documents from M4/M5) land in `media/quarantine/` with
 `scan_status = pending`; the `media-scan` job runs ClamAV (`clamd`, installed by `ops/provision`)
 and only then moves the file into the vault. A staff user never opens an unscanned stranger's file.
+
+**Sizes** (`shared/http/body-limits.js`, held together by `tests/unit/upload-limits.test.js`): staff
+`document` and `attachment` uploads take 50 MB (JBS Praxis, 07/12/2026: proposals run larger than
+25 MB). A route may narrow its purpose with `cap` and never widen it. What a stranger sends stays
+within `SCANNED_UPLOAD_CAP` (25 MB), the most clamd reads: a larger file would never get a verdict
+and would wait in quarantine for good, so the Apply form (10 MB), an assessment's file answer
+(25 MB) and the Upload Documents page (15 MB) keep their caps. A mail attachment stops at
+`MAIL_ATTACHMENT_CAP` (25 MB), what a mail server takes.
 
 ### 5.3 Image, audio and video
 

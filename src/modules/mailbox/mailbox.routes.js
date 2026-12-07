@@ -9,6 +9,7 @@ const c = require("@mycity/contract");
 const { route } = require("../../http/route");
 const { requirePermission, requireCapability } = require("../../middleware/rbac");
 const upload = require("../../middleware/upload");
+const { MAIL_ATTACHMENT_CAP } = require("../../shared/http/body-limits");
 const controller = require("./mailbox.controller");
 
 const router = express.Router();
@@ -169,7 +170,7 @@ route(
     summary: "Attach a file to a message being written",
   },
   create(),
-  upload.single("file", { purpose: "attachment" }),
+  upload.single("file", { purpose: "attachment", cap: MAIL_ATTACHMENT_CAP }),
   controller.attach,
 );
 route(

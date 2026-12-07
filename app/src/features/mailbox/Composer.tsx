@@ -251,6 +251,8 @@ export function Composer({ from, init, close }: { from: string; init: ComposeIni
           upload={upload}
           purpose="attachment"
           endpoint="/api/v1/mailbox/attachments"
+          // A mail server refuses a message over about 25 MB (MAIL_ATTACHMENT_CAP), so a file may not be larger.
+          maxBytes={25 * 1024 * 1024}
           handOff
           className="min-w-0 flex-1"
           onUploaded={(docs) => (setFiles((f) => [...f, ...docs]), touch())}

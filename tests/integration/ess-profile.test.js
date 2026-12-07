@@ -250,13 +250,20 @@ describeDb("My Profile against the real migrations", () => {
     // A leave request, so People · Leave has a row of mine.
     const types = (await as("staff").get("/leave/types?active=true")).body.data;
     const annual = types.find((t) => t.code === "annual");
+    // The first working day three weeks out: a weekend or a public holiday (Boxing Day, New Year) has no
+    // working days to ask for, so the request is refused and the next day is tried.
     const day = new Date(Date.now() + 21 * 86_400_000);
-    while (day.getUTCDay() === 0 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate() + 1);
-    const on = day.toISOString().slice(0, 10);
-    const asked = await request(app)
-      .post("/api/v1/ess/leave")
-      .set("Authorization", `Bearer ${tokens.staff}`)
-      .send({ leave_type_id: annual.leave_type_id, starts_on: on, ends_on: on });
+    let asked;
+    for (let tries = 0; tries < 10; tries += 1) {
+      while (day.getUTCDay() === 0 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate() + 1);
+      const on = day.toISOString().slice(0, 10);
+      asked = await request(app)
+        .post("/api/v1/ess/leave")
+        .set("Authorization", `Bearer ${tokens.staff}`)
+        .send({ leave_type_id: annual.leave_type_id, starts_on: on, ends_on: on });
+      if (asked.status !== 422) break;
+      day.setUTCDate(day.getUTCDate() + 1);
+    }
     expect(asked.status).toBe(201);
 
     /** My photo_url on each list a colleague reads. */

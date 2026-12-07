@@ -10,7 +10,7 @@
 | Capabilities | `announcements.post` (post to the announcements channel and track who has read a post: the Announcements tab's routes) |
 | Screens (PROGRESS.md rows) | #15 Channels, #16 Direct Messages, #17 Announcements (#66 Knowledge Hub · Announcements was dropped, 29/10/2026) |
 | Status | Built |
-| Last changed | 25/11/2026 |
+| Last changed | 07/12/2026 |
 
 Sources: MILESTONES §6.4 and A19, A20; REUSE_MAP §2.4; the internal workflow meeting of 12 October
 2026 (GE presenting, TB reviewing). The demo (`demo.html`, Staff Community) was updated the same day
@@ -407,8 +407,8 @@ in #announcements, which every member of staff reads.
   either (TB, 12 October).
 - **Files sent together** are posted one message each, in the order picked, sharing an
   `album_key`; the caption rides on the first. Four or more photos or videos in a row with the
-  same key, none deleted, show as one album; fewer show one by one. Up to 10 files a pick, 25 MB
-  each (the upload engine's caps).
+  same key, none deleted, show as one album; fewer show one by one. Up to 10 files a pick, 50 MB
+  each (the upload engine's caps, `attachment`).
 - **What opens in the app**: photos, videos and PDFs, in the file viewer. Word, Excel,
   PowerPoint, CSV and text files download when tapped. A PDF is drawn by PDF.js (F22, its own
   chunk, loaded when a PDF is first opened), not by the browser, so it opens the same on Android,
@@ -620,7 +620,7 @@ fields, never in a toast.
 - **A started conversation left empty**: in neither person's list; the colleague is offered as a
   person in Forward To, and New Message opens the same conversation again.
 - **A file that failed to upload** (a lost connection, too many at once): its tile says why, with
-  Retry and Remove; a file over 25 MB has Remove only.
+  Retry and Remove; a file over 50 MB has Remove only.
 - **Unsupported file type**: refused by the upload engine's mime policy, with the reason.
 - **Announcement scheduled in the past**: refused; the date must be today or later.
 - **A photo or a page picture that fails to load**: its tile keeps its shape with the file's glyph;
@@ -678,6 +678,7 @@ fields, never in a toast.
 
 ## 14 · Change log
 
+- 07/12/2026 · JP · Send Files takes 50 MB a file (the `attachment` purpose, was 25 MB); §3 step 17 and the failed-file edge case say so, and so does the chapter.
 - 25/11/2026 · JP · QA audit BG-016 and BG-017: an announcement whose audience reaches nobody, or names a department no longer active, is refused 422 on Departments (`AUDIENCE_EMPTY`, `AUDIENCE_DEPARTMENT_INACTIVE`; `announcements.service` `assertAudience`, on create and edit, the AI cards included), and the Departments chips list the active departments only (New Announcement, New Channel and Edit Members share them). §3 step 2, §5, §6, §10.1, §11. Tests: `community.test.js`, `forms.test.tsx`.
 
 - 15/11/2026 · JP · From staff on staging: pressing **Acknowledge** on an urgent card in #announcements

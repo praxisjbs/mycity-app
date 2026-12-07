@@ -381,4 +381,34 @@ describe("upload", () => {
   test("an unknown purpose fails when the route is defined", () => {
     expect(() => upload.single("file", { purpose: "spreadsheet" })).toThrow(/unknown purpose/);
   });
+
+  const MB = 1024 * 1024;
+
+  test("a staff document or attachment takes up to 50 MB, and one byte more is a 413 naming 50 MB", async () => {
+    for (const purpose of ["document", "attachment"]) {
+      const fits = await request(app(upload.single("file", { purpose })))
+        .post("/").attach("file", Buffer.alloc(50 * MB), "proposal.pdf");
+      expect(fits.status).toBe(200);
+      expect(fits.body.got).toBe(50 * MB);
+      const over = await request(app(upload.single("file", { purpose })))
+        .post("/").attach("file", Buffer.alloc(50 * MB + 1), "proposal.pdf");
+      expect(over.status).toBe(413);
+      expect(over.body.error.message).toMatch(/50 MB/);
+    }
+  });
+
+  test("a route can narrow its purpose: a mail attachment stops at 25 MB", async () => {
+    const mail = () => upload.single("file", { purpose: "attachment", cap: 25 * MB });
+    const fits = await request(app(mail())).post("/").attach("file", Buffer.alloc(25 * MB), "a.pdf");
+    expect(fits.status).toBe(200);
+    const over = await request(app(mail())).post("/").attach("file", Buffer.alloc(26 * MB), "a.pdf");
+    expect(over.status).toBe(413);
+    expect(over.body.error.message).toMatch(/25 MB/);
+  });
+
+  test("a route can only narrow a purpose, never widen it", () => {
+    expect(() => upload.single("file", { purpose: "avatar", cap: 6 * MB })).toThrow(/at most 5 MB/);
+    expect(() => upload.single("file", { purpose: "document", cap: 0 })).toThrow(/above 0/);
+    expect(() => upload.array("file", { purpose: "document", cap: 51 * MB })).toThrow(/at most 50 MB/);
+  });
 });

@@ -59,10 +59,10 @@ export function Brief({ record, close, opened }: { record: { type: "lead" | "par
         <UploadField purpose="attachment" accept=".md,.txt,text/markdown,text/plain" maxBytes={1024 * 1024} upload={upload} multiple={false} compact onUploaded={(docs) => f.set("transcript_document_id", docs[0]?.document_id ?? "")} />
       </Field>
       <Field label="Cover Photograph" optional>
-        <UploadField purpose="photo" accept="image/*" upload={upload} multiple={false} compact onUploaded={image("cover", `${name}, the proposal's cover`)} />
+        <UploadField purpose="photo" accept="image/*" maxBytes={10 * 1024 * 1024} upload={upload} multiple={false} compact onUploaded={image("cover", `${name}, the proposal's cover`)} />
       </Field>
       <Field label="Partner's Logo" optional>
-        <UploadField purpose="photo" accept="image/*" upload={upload} multiple={false} compact onUploaded={image("logo", `${name} logo`)} />
+        <UploadField purpose="photo" accept="image/*" maxBytes={10 * 1024 * 1024} upload={upload} multiple={false} compact onUploaded={image("logo", `${name} logo`)} />
       </Field>
       <Field label="Template" optional {...f.status("design_template_id")}>
         <SelectField {...f.field("design_template_id")} options={templates.rows.map((t) => [t.proposal_template_id, t.name] as [string, string])} placeholder="None" {...paging(templates)} />

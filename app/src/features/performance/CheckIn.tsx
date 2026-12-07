@@ -260,6 +260,7 @@ function CheckInForm({ c, close, reload }: { c: ReviewCheckIn; close: () => void
                 <UploadField
                   endpoint="/api/v1/ess/performance/check-in/evidence"
                   purpose="performance_evidence"
+                  maxBytes={15 * 1024 * 1024}
                   fields={{ performance_review_item_id: id }}
                   upload={upload}
                   multiple={false}

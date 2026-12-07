@@ -200,9 +200,8 @@ function UploadForm({ id, row, close, onSaved }: { id: string; row: DocumentRow 
           ...(title ? { title } : {}),
           ...(row?.document_request_id ? { document_request_id: row.document_request_id } : {}),
         }}
-        // What the vault keeps for a document, and its limit (mime-policy.js, body-limits.js).
+        // What the vault keeps for a document (mime-policy.js); its size limit is the field's own, 50 MB.
         accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx"
-        maxBytes={15 * 1024 * 1024}
         multiple={false}
         kinds="PDF, Word, Excel or a photo"
         onUploaded={() => {

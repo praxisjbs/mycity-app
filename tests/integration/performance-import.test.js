@@ -18,6 +18,7 @@ const outbox = require("../../src/shared/events/outbox");
 const loader = require("../../scripts/db/load-staff");
 const engine = require("../../src/shared/import/engine");
 const goals = require("../../src/modules/goals/goals.service");
+const lagos = require("../../src/shared/time/lagos");
 const targets = require("../../src/modules/targets/targets.service");
 const { loginsOf } = require("../../seeds/lib/leave-sample");
 
@@ -44,6 +45,7 @@ async function tx(fn) {
 describeDb("performance importers on MyCity's workbooks", () => {
   let ceo;
   let periodId;
+  let today;
 
   /** Upload a workbook to an importer, preview it, and commit its good rows. */
   async function upload(key, file) {
@@ -60,6 +62,9 @@ describeDb("performance importers on MyCity's workbooks", () => {
   }
 
   beforeAll(async () => {
+    // The workbook is Q4 2026's and a report is for the month just ended, so the day is pinned in
+    // November, as the importers ran when it was written; today's date would name another month.
+    today = jest.spyOn(lagos, "today").mockReturnValue("2026-11-05");
     await rebuild(pool, config.DB_NAME);
     outbox.markReady();
     await loader.loadStaff({ db: pool, log: () => {} });
@@ -78,7 +83,10 @@ describeDb("performance importers on MyCity's workbooks", () => {
     await q("UPDATE performance_period SET status = 'active' WHERE performance_period_id = $1", [periodId]);
   }, 180000);
 
-  afterAll(() => pool.end());
+  afterAll(async () => {
+    today.mockRestore();
+    await pool.end();
+  });
 
   test("the OKR workbook: every key result, its function, owner, links and former IDs; plans binding", async () => {
     const run = await upload("okr_workbook", "q4-2026-okrs.xlsx");

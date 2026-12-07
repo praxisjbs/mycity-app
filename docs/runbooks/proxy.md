@@ -42,9 +42,25 @@ path on each host to that environment's upstream, and nothing else.
 
 ## 3 · Uploads
 
-- **Request body limit 30 MB** on all four hosts (`client_max_body_size 30m` in nginx terms). The
-  app's own cap is 25 MB (`middleware/upload.js`); the proxy must be larger, or uploads fail live
-  with a 413 that never happens locally.
+- **Request body limit 60 MB** on all four hosts (`client_max_body_size 60m` in nginx terms). The
+  app's own cap is 50 MB (`UPLOAD_HARD_CAP`, `shared/http/body-limits.js`, enforced by
+  `middleware/upload.js`); the proxy must be larger, with room for the form around the file, or
+  uploads fail live with a 413 that never happens locally. `tests/unit/upload-limits.test.js` fails
+  if `ops/nginx/mycity.conf` and `PROXY_BODY_CAP` disagree, or the proxy is not above the hard cap.
+- **A release does not change the proxy.** The limit lives in `ops/nginx/mycity.conf`, which only
+  the provisioning script installs, as root. After a change to it is merged, put it on each server:
+  on the server, as `administrator`, with the repository's `ops/` at the merged commit (the same way
+  `docs/runbooks/server-setup.md` §5 says), run `sudo bash ops/provision/provision.sh` again; it looks
+  before it acts, so a second run changes only what differs. To change the proxy alone:
+
+  ```sh
+  sudo install -m 644 ops/nginx/mycity.conf /etc/nginx/conf.d/mycity.conf
+  sudo nginx -t && sudo systemctl reload nginx
+  ```
+
+  (On a server with IPv6 switched off, take the `listen [::]` lines out first, as the script does.)
+  Then check it: `sudo nginx -T | grep client_max_body_size` prints `60m` once. Until it does, a
+  file between 30 and 50 MB is refused by the proxy with an HTML 413 page, on that server.
 - Protected files (documents, payslips, CVs) are streamed by Node after its permission check. The
   media directory is never a proxy root and must not be reachable by URL.
 
@@ -70,5 +86,7 @@ curl -sI https://go.mycityapp.io/sw.js                      404 (the public site
 curl -s  https://hub.mycityapp.io/api/health/ready          "static": { "staff": true, "public": true }
 ```
 
-Repeat for the two staging hosts. Then upload a 24 MB file through the staff app on staging: it
-must succeed.
+Repeat for the two staging hosts. Then upload a 48 MB PDF through the staff app on staging (Document
+Centre · Library, Upload Document): it must succeed; a 52 MB one must be refused with "That file is
+larger than 50 MB." in the app's words, not an HTML page. Do the same once on production after the
+server step in §3.

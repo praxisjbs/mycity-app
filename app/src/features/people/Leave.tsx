@@ -508,9 +508,8 @@ export function LeaveForm({ close, onBehalf }: { close: () => void; onBehalf?: b
               <UploadField
                 upload={upload}
                 purpose="document"
-                // What the vault keeps for a document, and its limit (mime-policy.js, body-limits.js).
+                // What the vault keeps for a document (mime-policy.js); its size limit is the field's own, 50 MB.
                 accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx"
-                maxBytes={15 * 1024 * 1024}
                 multiple={false}
                 compact
                 kinds="PDF, Word, Excel or a photo"
