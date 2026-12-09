@@ -217,10 +217,11 @@ async function aiSummary(client, params, actor, now = new Date()) {
   }));
   return {
     figures: [
+      // Spending leads: what was paid, by the day it was paid; what is asked and approved is the pipeline.
+      figure("paid", "Paid", money(f.paid), "ngn"),
       figure("requests", "Requests", f.requests || 0),
       figure("asked", "Amount asked", money(f.asked), "ngn"),
       figure("approved", "Approved, not yet paid", money(f.approved), "ngn"),
-      figure("paid", "Paid", money(f.paid), "ngn"),
       figure("waiting", "Waiting", f.waiting || 0),
       figure("waiting_amount", "Waiting amount", money(f.waiting_amount), "ngn"),
       figure("sent_back", "Sent back", f.sent_back || 0),

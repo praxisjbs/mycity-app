@@ -196,27 +196,27 @@ async function aiSummary(db, q, scope) {
         WHERE dd.status <> 'cancelled' AND ($3::uuid IS NULL OR dd.employee_id = $3::uuid) ${i.and}
      ), by_department AS (
        SELECT COALESCE(department_id::text, 'none') AS key, COALESCE(min(department), 'No department') AS label, count(*)::int AS n,
-              COALESCE(sum(amount), 0)::numeric(18,2) AS amount,
+              COALESCE(sum(amount), 0)::numeric(18,2)::text AS amount,
               row_number() OVER (ORDER BY COALESCE(sum(amount), 0) DESC, count(*) DESC, min(department), department_id) AS rank
          FROM f GROUP BY department_id
      ), by_month AS (
-       SELECT month AS at, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2) AS amount,
+       SELECT month AS at, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2)::text AS amount,
               row_number() OVER (ORDER BY month DESC) AS newest
          FROM f GROUP BY month
      )
      SELECT (SELECT json_build_object(
-               'deductions', count(*)::int, 'amount', COALESCE(sum(amount), 0)::numeric(18,2),
+               'deductions', count(*)::int, 'amount', COALESCE(sum(amount), 0)::numeric(18,2)::text,
                'waiting', count(*) FILTER (WHERE status = 'pending')::int,
                'waived', count(*) FILTER (WHERE status = 'waived')::int) FROM f) AS figures,
             (SELECT json_build_object(
-               'scheduled', COALESCE(sum(amount) FILTER (WHERE status = 'scheduled'), 0)::numeric(18,2),
-               'recovered', COALESCE(sum(amount) FILTER (WHERE status = 'applied' AND period >= $5::date), 0)::numeric(18,2),
-               'advances', COALESCE(sum(amount) FILTER (WHERE source = 'salary_advance' AND status IN ('scheduled', 'in_run')), 0)::numeric(18,2))
+               'scheduled', COALESCE(sum(amount) FILTER (WHERE status = 'scheduled'), 0)::numeric(18,2)::text,
+               'recovered', COALESCE(sum(amount) FILTER (WHERE status = 'applied' AND period >= $5::date), 0)::numeric(18,2)::text,
+               'advances', COALESCE(sum(amount) FILTER (WHERE source = 'salary_advance' AND status IN ('scheduled', 'in_run')), 0)::numeric(18,2)::text)
                FROM instalments) AS instalments,
             (SELECT json_agg(json_build_object('key', source, 'count', n, 'amount', amount) ORDER BY source)
-               FROM (SELECT source, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2) AS amount FROM f GROUP BY source) x) AS by_source,
+               FROM (SELECT source, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2)::text AS amount FROM f GROUP BY source) x) AS by_source,
             (SELECT json_agg(json_build_object('key', status, 'count', n, 'amount', amount) ORDER BY status)
-               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2) AS amount FROM f GROUP BY status) x) AS by_status,
+               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2)::text AS amount FROM f GROUP BY status) x) AS by_status,
             (SELECT json_agg(json_build_object('key', key, 'label', label, 'count', n, 'amount', amount) ORDER BY rank)
                FROM by_department WHERE rank <= 20) AS by_department,
             (SELECT json_agg(json_build_object('at', at, 'count', n, 'amount', amount) ORDER BY at) FROM by_month WHERE newest <= 60) AS by_month`,

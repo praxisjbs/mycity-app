@@ -357,6 +357,20 @@ describeDb("the finance and pay summaries against the real migrations", () => {
     expect(offered).not.toEqual(expect.arrayContaining(["payroll.trend"]));
   });
 
+  test("amounts with kobo come out as money, never a failed summary (MyCity's expenditure sheet, 09/12/2026)", async () => {
+    await q("UPDATE expense_request SET amount = amount + 0.45 WHERE status <> 'draft'");
+    await q("UPDATE requisition SET total_amount = total_amount + 0.45");
+    await q("UPDATE payroll_run SET earnings_total = earnings_total + 0.33, deductions_total = deductions_total + 0.11, net_total = net_total + 0.22");
+    const paid = figuresOf(await summaryOf("ceo", "expenses.summary")).paid;
+    expect(paid).toMatch(/\.45$/);
+    for (const by of ["category", "department", "payee_type"]) await summaryOf("ceo", "expenses.summary", { by });
+    expect(figuresOf(await summaryOf("ops", "requisitions.summary")).total).toMatch(/\.\d[05]$/);
+    await summaryOf("ops", "disbursements.summary");
+    await summaryOf("ceo", "payroll.trend");
+    await summaryOf("ceo", "payroll.month");
+    await summaryOf("ceo", "deductions.summary");
+  });
+
   test("every read of finance and pay names its summary", () => {
     const named = {
       "expenses.mine": "expenses.summary",

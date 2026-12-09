@@ -2412,6 +2412,7 @@ Schemas are in `packages/contract/schemas/<module>.js`, each with a `TABLES` ent
 
 ## 14 · Change log
 
+- 09/12/2026 · JP · `payroll.month`, `payroll.trend` and `deductions.summary` send their naira totals as text, so a total with kobo no longer breaks them (found on `expenses.summary` with MyCity's expenditure sheet; `praxis-ai.md` §9).
 - 09/12/2026 · JP · Each month's net pay becomes an expense (JBS Praxis, 09/12/2026; `expenses.md` §6.10): after Mark Paid, Expenses' handler reads the run's net total, headcount, period and paid day through the new read `payroll.service.netPaidOf` and records it under the reserved Salaries category (§4.4, §7). Payroll writes nothing new; no event carries an amount.
 - 25/11/2026 · JP · QA Low items BG-039 and BG-040 (audit F02e, F26c). §6.9 rule 8: a Computed run says "Records changed
   since Compute" with Compute Run beside it when a record it reads changed after `computed_at` (`PayrollRun.changed_since_compute`,

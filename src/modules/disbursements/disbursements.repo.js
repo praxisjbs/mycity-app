@@ -96,7 +96,7 @@ async function aiSummary(db, q, scope) {
           AND ($1::boolean IS NULL OR (ds.payment_reference IS NULL) = $1)
           ${s.and}
      ), waiting AS (
-       SELECT count(*)::int AS n, COALESCE(sum(er.amount), 0)::numeric(18,2) AS amount
+       SELECT count(*)::int AS n, COALESCE(sum(er.amount), 0)::numeric(18,2)::text AS amount
          FROM expense_request er
          LEFT JOIN requisition r ON r.requisition_id = er.requisition_id
          LEFT JOIN workflow_instance wi ON wi.workflow_instance_id = er.workflow_instance_id
@@ -104,17 +104,17 @@ async function aiSummary(db, q, scope) {
         WHERE er.status IN ('in_requisition', 'authorised') AND ${expensesRepo.STATUS} = 'authorised'
           ${s.and}
      ), by_dim AS (
-       SELECT ${dim.key} AS key, min(${dim.label}) AS label, count(*)::int AS n, sum(d.amount)::numeric(18,2) AS amount,
+       SELECT ${dim.key} AS key, min(${dim.label}) AS label, count(*)::int AS n, sum(d.amount)::numeric(18,2)::text AS amount,
               row_number() OVER (ORDER BY sum(d.amount) DESC, count(*) DESC, min(${dim.label}), ${dim.key}) AS rank
          FROM d GROUP BY ${dim.key}
      ), points AS (
-       SELECT ${bucket} AS at, sum(d.amount)::numeric(18,2) AS value,
+       SELECT ${bucket} AS at, sum(d.amount)::numeric(18,2)::text AS value,
               row_number() OVER (ORDER BY ${bucket} DESC) AS newest
          FROM d GROUP BY ${bucket}
      )
      SELECT (SELECT json_build_object(
                'payments', count(*)::int,
-               'paid', COALESCE(sum(amount), 0)::numeric(18,2),
+               'paid', COALESCE(sum(amount), 0)::numeric(18,2)::text,
                'reference_missing', count(*) FILTER (WHERE reference_missing)::int,
                'average_days', round(avg(days_to_pay)::numeric, 1)) FROM d) AS figures,
             (SELECT row_to_json(w) FROM waiting w) AS waiting,

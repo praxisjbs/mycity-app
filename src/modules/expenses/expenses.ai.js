@@ -93,7 +93,7 @@ module.exports = defineManifest({
     {
       key: "expenses.summary",
       description:
-        "Expense requests in figures: asked, approved, paid and waiting by status, category, department, project or payee type (stacked), top requesters, by month; mine or waiting_on_me narrow it",
+        "Money spent: paid first (by the day paid, workbook and Payroll records included), then asked, approved and waiting, by status, category, department, project, payee type or month",
       params: c.expenses.ExpenseSummaryQuery,
       permission: ["expenses", "view"],
       run: (client, params, actor) => service.aiSummary(client, params, actor),

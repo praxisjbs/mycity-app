@@ -84,14 +84,14 @@ async function aiSummary(db, q) {
      SELECT (SELECT json_build_object(
                'requisitions', count(*)::int,
                'requests', COALESCE(sum(requests), 0)::int,
-               'total', COALESCE(sum(total_amount), 0)::numeric(18,2),
+               'total', COALESCE(sum(total_amount), 0)::numeric(18,2)::text,
                'waiting', count(*) FILTER (WHERE status = 'submitted')::int,
                'approved', count(*) FILTER (WHERE status = 'approved')::int,
                'declined', count(*) FILTER (WHERE status = 'rejected')::int) FROM f) AS figures,
             (SELECT json_agg(json_build_object('key', status, 'value', total, 'count', n) ORDER BY n DESC, status)
-               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(total_amount), 0)::numeric(18,2) AS total FROM f GROUP BY status) s) AS by_status,
+               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(total_amount), 0)::numeric(18,2)::text AS total FROM f GROUP BY status) s) AS by_status,
             (SELECT json_agg(json_build_object('at', at, 'value', value) ORDER BY at)
-               FROM (SELECT to_char(submitted_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(total_amount)::numeric(18,2) AS value
+               FROM (SELECT to_char(submitted_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(total_amount)::numeric(18,2)::text AS value
                        FROM f WHERE submitted_at IS NOT NULL GROUP BY 1) m) AS by_month`,
     [q.status || null, q.from, q.to],
   );

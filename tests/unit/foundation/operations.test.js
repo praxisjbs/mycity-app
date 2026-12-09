@@ -543,6 +543,10 @@ describe("health watch (scripts/ops/health-brief.js)", () => {
   });
 
   test("its mail needs neither a template nor the database", async () => {
+    // No database: the saved sender is unreadable, as when the database is down. Without this the
+    // test read whatever sender another test file had saved in the shared test database.
+    const integrations = require("../../../src/shared/integrations/settings");
+    const unread = jest.spyOn(integrations, "of").mockRejectedValue(new Error("the database is down"));
     const systemMail = require("../../../src/services/mail/system-mail.service");
     systemMail.__reset();
     await systemMail.sendPlain({
@@ -558,6 +562,7 @@ describe("health watch (scripts/ops/health-brief.js)", () => {
     expect(sent.cc).toEqual(["tomblakeasaah@gmail.com", "praxisjbs@gmail.com"]);
     expect(sent.attachments[0].filename).toBe("mycity-status.md");
     systemMail.__reset();
+    unread.mockRestore();
   });
 
   test("the watch's recipients default to the JBS Praxis inbox, copying the two named", () => {
