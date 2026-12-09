@@ -403,7 +403,10 @@ const TABLES = {
     table: null,
     reason: "the batch and how many records a revert put back",
   },
-  ImportRowRecord: { table: "import_row" },
+  ImportRowRecord: {
+    table: "import_row",
+    virtual: { choice: "Keep File or Keep Hub on the row, from import_batch.options.choices" },
+  },
   ImportRowListQuery: {
     table: null,
     reason: "list controls and the status filter for a batch's rows",

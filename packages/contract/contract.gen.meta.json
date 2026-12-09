@@ -1,6 +1,6 @@
 {
   "generator": "scripts/gen/contract.js",
-  "source_hash": "1824733d556547065da39ed0c194db66f5401df72f8b6a3df7537677866e2856",
+  "source_hash": "345c78c715c384941120222dcadcb105e3fb051ec714ea8ff3f569c272d3e081",
   "schemas": 2342,
   "endpoints": 1052,
   "inputs": {
@@ -31,7 +31,7 @@
     "packages/contract/schemas/expenses.js": "e70e681c3bf892a76ffc6182d3f4a8edff2f050f1136c77b84775b66b1b5a81c",
     "packages/contract/schemas/goals.js": "de63d5202829d1c62a6c81d0f6d5ab81c7f934020aa27026c362ffc6600d8871",
     "packages/contract/schemas/identity.js": "1257bf15f0e17349fdd4289e7463033623201b74ea927f38e573e4421f370431",
-    "packages/contract/schemas/imports.js": "934fe219482a994e2abf074ffc649f3e37c9be07ddf0fcd6e56d81edd6cdca1b",
+    "packages/contract/schemas/imports.js": "de235ac148fab9050658b05884231e1311123fcf093a8638dc666150567c9b6e",
     "packages/contract/schemas/integrations.js": "6c5ddf2df67dd50949cb74754c371deec121c8d8a1c240a1ddb3b60262113d18",
     "packages/contract/schemas/interactions.js": "0329367e59b5d3a69aa7f0d436565f739efafe7386b1746c1f91f137b8ba5112",
     "packages/contract/schemas/interviews.js": "4fbeebfcd6cd8089d5ed23463de2540369315c3be48e9e0df76cb5cace440624",
@@ -64,7 +64,7 @@
     "packages/contract/schemas/scoring.js": "9ec589d88a317c35db3d1a73c200ed7b2d0649f6a3c76316c50b7bed939fec02",
     "packages/contract/schemas/search.js": "d2d2cc6675a7948131bb4b28c313f85997c4391d3641b897c1cc58b2cfb1c3ed",
     "packages/contract/schemas/security.js": "6cf6f6a58006e811045e71036358fd5a74aeccc27f82db0174acc5cfd4c329e0",
-    "packages/contract/schemas/settings.js": "585ff4c92e603911b495007aac56bb801a97802945da09b964449815354be907",
+    "packages/contract/schemas/settings.js": "370eaa756e69130ae8065f6c279ca65ce09be61a346db140b913d3c261319307",
     "packages/contract/schemas/signatures.js": "c5f5be7cd9f9d3b78823b9288653411548cff1432947e3d96d74cb4f80bb9f3c",
     "packages/contract/schemas/statutory.js": "773ec93f0dc2a22085bd60c1a65be9d2657d057c17bd299955e429c4601069bf",
     "packages/contract/schemas/system_health.js": "b8f88ebb106feef46f22f1ddefceede5619593afccd7244f75d6b6db626378f7",

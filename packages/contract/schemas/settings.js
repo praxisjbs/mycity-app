@@ -183,6 +183,7 @@ const DOC_TYPES = [
   "proposal",
   "agreement",
   "expense",
+  "expense_workbook",
   "requisition",
   "disbursement",
   "budget",

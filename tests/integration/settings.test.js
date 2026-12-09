@@ -740,8 +740,8 @@ describeDb("access, settings and audit against the real migrations", () => {
       // 21, M2 My Workspace's Project and Task (2099, 2090), Performance's Organisational Goal (2291),
       // M4's Application (4199), M8's Budget (8099; in schemes.js since 8100), and M7's Partner, Lead,
       // Deal and Agreement in place of the MOU (7099, 7190), and M10's SOP, Training Course and Training
-      // Certificate (10490).
-      expect(res.body.page.total).toBe(32);
+      // Certificate (10490), and M8's expenses workbook download (8102).
+      expect(res.body.page.total).toBe(33);
       const second = await as("ops").get("/settings/numbering?page=2");
       expect(second.status).toBe(200);
       expect(second.body.data.find((s) => s.doc_type === "training_certificate")).toEqual(
@@ -761,7 +761,7 @@ describeDb("access, settings and audit against the real migrations", () => {
       // Project and Organisational Goal reset each year (2099, 2291), and M7's Deal and Agreement
       // (7190), and M10's Training Certificate (10490); Task never does (2090), nor M4's Application,
       // nor M10's SOP and Training Course.
-      expect(summary.body).toEqual(expect.objectContaining({ types: 32, resetting: 8 }));
+      expect(summary.body).toEqual(expect.objectContaining({ types: 33, resetting: 8 }));
     });
 
     test("a scheme changes the next number, never one issued; a reset needs its period", async () => {
