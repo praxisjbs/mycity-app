@@ -173,7 +173,8 @@ marks:
 
 ## Disbursements {#expenses-disbursements screen=expenses/disbursements icon=wallet}
 
-Disbursements lists requests the CEO approved, **Waiting to Pay**, and those **Paid**.
+Disbursements lists requests the CEO approved, **Waiting to Pay**, and those **Paid**. **Recorded**
+lists paid expenses brought in from the expenses workbook, and each month's salaries from Payroll.
 
 ![Disbursements](shot:expenses-disbursements)
 
@@ -201,9 +202,58 @@ Disbursements lists requests the CEO approved, **Waiting to Pay**, and those **P
 2. Press **Open Receipt** beside **Receipt** to check the transfer. **None** means no receipt was
    attached.
 
+### Bring in expenses from the workbook {#expenses-workbook needs="expenses create, cap expenses.finance"}
+
+The expenses workbook records many paid expenses at once, beside New Request. MyCity's old
+expenditure sheet imports the same way.
+
+1. Open [Expenses · Disbursements](/expenses?tab=disbursements) and press **Download Workbook**.
+   It holds every expense in the hub, locked, with blank rows below them.
+2. Fill in a blank row for each payment: **Date Paid**, **Paid To**, **Category**, **Description**
+   and **Amount**. Pick from the lists where a cell offers one. **Ref** fills in by itself.
+3. Press **Import Workbook**. **Import Records** opens on **Expenses Workbook**. Upload the file and
+   press **Next** through **Map**, as for [any import](/settings?tab=imports).
+4. On **Map Values**, pick a **Category** for each description left empty, or press **Suggest
+   Categories** and check each one picked.
+5. On **Preview**, a row already in the hub is **Unchanged** and is not entered again. A row whose
+   amount differs, or that looks like a request raised in the hub, shows **Keep File** and **Keep
+   Hub**. Press one on each row.
+   ![A row asking Keep File or Keep Hub](shot:expenses-workbook-keep)
+6. Press **Next**, then **Commit Import**. Each new row gets its EXP number.
+
+> **Tip:** Download the workbook again before adding more: your earlier rows come back under their
+> EXP numbers.
+
+### See what was recorded {#expenses-recorded needs="expenses view, cap expenses.finance"}
+
+1. Open [Expenses · Disbursements](/expenses?tab=disbursements) and press an expense under
+   **Recorded**.
+2. It reads **From Workbook** or **From Payroll**, with its **Paid On** day. **As Typed** shows a
+   description as the sheet first had it.
+
+Salaries are recorded once a month, when Payroll marks the month paid: the month's net pay as one
+expense under **Salaries**.
+
 ```shot expenses-disbursements
 open: /expenses?tab=disbursements
 as: operations
+```
+
+```shot expenses-workbook-keep
+open: /settings?tab=imports
+as: operations
+device: desktop
+sources:
+  - app/src/features/settings/Imports.tsx
+  - app/src/api/mock/modules/imports.ts
+do:
+  - click: text "IMP-0004"
+  - click: button "Continue"
+  - wait: button "Keep File"
+crop: modal
+marks:
+  1: button "Keep File" | Take the file's amount
+  2: button "Keep Hub" | Leave the hub's record
 ```
 
 ## Projects {#expenses-projects screen=expenses/projects icon=grid}
@@ -270,6 +320,9 @@ Categories are what requests are for. Each shows its **Type** and this month's s
 4. Press a category, change it, then press **Save Category**.
 5. To stop offering it on new requests, press it, then **Deactivate**, and **Deactivate** again to
    confirm. **Offer Again** brings it back.
+
+**Salaries** reads **Payroll Only**: Payroll records it each month, and it is never offered on New
+Request, renamed or turned off.
 
 ```shot expenses-categories
 open: /expenses?tab=categories

@@ -15,7 +15,19 @@ import { installMatchMedia } from "@mycity/ui/testing";
 const m = vi.hoisted(() => ({
   run: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
   call: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
+  rows: [] as unknown[],
   importers: [
+    {
+      key: "expense_workbook",
+      label: "Expenses Workbook",
+      entity: "expense",
+      permission: "expenses.create",
+      match_keys: ["ref", "row_key"],
+      fields: [
+        { key: "purpose", label: "Description", type: "text", required: true, aliases: [], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: null, hint: null, map_values: null },
+        { key: "category", label: "Category", type: "reference", required: true, aliases: [], options: [], ref: "expense_category", pass: 1, create_missing: false, masked: false, example: null, hint: null, map_values: "list" },
+      ],
+    },
     {
       key: "partnership_tracker",
       label: "Partnership Tracker",
@@ -47,8 +59,10 @@ vi.mock("@/api/hooks", () => ({
   invalidate: vi.fn(),
   useApi: () => ({ data: { importers: m.importers }, error: null, reload: () => undefined, set: () => undefined }),
   useMutation: () => ({ run: m.run, pending: false }),
-  usePaged: () => ({ rows: [], page: { number: 1, size: 25, total: 0, pages: 1, has_next: false }, loading: false, error: null, q: "", setQ: () => undefined, setPage: () => undefined }),
+  usePaged: () => ({ rows: m.rows, page: { number: 1, size: 25, total: 0, pages: 1, has_next: false }, loading: false, error: null, q: "", setQ: () => undefined, setPage: () => undefined }),
 }));
+
+vi.mock("@/auth/ai", () => ({ useAiAvailable: () => true }));
 
 vi.mock("@/api/client", async (original) => ({ ...(await original<typeof import("@/api/client")>()), api: { call: m.call } }));
 
@@ -93,6 +107,7 @@ if (!("ResizeObserver" in window)) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  m.rows = [];
 });
 
 const open = (resume: ImportBatch) =>
@@ -236,5 +251,79 @@ describe("Settings · Imports, Map Values", () => {
       },
       save_profile: true,
     });
+  });
+});
+
+describe("Settings · Imports, the Expenses Workbook (docs/guides/expenses.md §6.9)", () => {
+  const sheet = batch(
+    [
+      { index: 0, header: "DESCRIPTION", field: "purpose" },
+      { index: 1, header: "CATEGORY", field: "category" },
+    ],
+    "expense_workbook",
+  );
+
+  it("Suggest Categories fills the values left empty with the model's picks, for the person to check", async () => {
+    m.call
+      .mockResolvedValueOnce({
+        fields: [
+          {
+            field: "category",
+            label: "Category",
+            kind: "list",
+            create_missing: false,
+            choices: [
+              { value: "t1", label: "Travel and Transport" },
+              { value: "o1", label: "Office and Admin" },
+            ],
+            values: [
+              { value: "Logistics to Polo Club", rows: 2, target: null, target_label: null, suggested: null, suggested_label: null },
+              { value: "Round table hosting", rows: 1, target: null, target_label: null, suggested: null, suggested_label: null },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        available: true,
+        reason: null,
+        suggestions: [
+          { value: "Logistics to Polo Club", expense_category_id: "t1", category: "Travel and Transport" },
+          { value: "Round table hosting", expense_category_id: null, category: null },
+        ],
+      });
+    m.run.mockResolvedValueOnce(sheet);
+    open(sheet);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: /Map Values/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest Categories" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Logistics to Polo Club (2)" }).textContent).toContain("Travel and Transport"));
+    expect(screen.getByRole("combobox", { name: "Round table hosting (1)" }).textContent).toContain("Leave Empty");
+    expect(m.call).toHaveBeenLastCalledWith("POST /api/v1/expenses/workbook/category-suggestions", {
+      body: { values: ["Logistics to Polo Club", "Round table hosting"] },
+    });
+  });
+
+  it("a row that asks shows Keep File and Keep Hub; a press keeps the choice and previews again", async () => {
+    m.rows = [
+      {
+        import_row_id: "r41",
+        row_number: 41,
+        raw: {},
+        values: null,
+        status: "error",
+        problems: [{ field: null, message: "Amount differs", choice: true, choice_labels: { file: "Keep File", system: "Keep Hub" } }],
+        action: null,
+        target_id: null,
+        diff: null,
+        choice: null,
+      },
+    ];
+    const previewed = { ...sheet, status: "previewed", stats: { rows: 1, error: 1 } } as unknown as ImportBatch;
+    m.run.mockResolvedValueOnce({ ...sheet, status: "mapped" }).mockResolvedValueOnce({ batch: previewed, stats: { rows: 1, update: 1, error: 0 } });
+    open(previewed);
+    expect(await screen.findByText("Amount differs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep Hub" }));
+    await waitFor(() => expect(m.run).toHaveBeenCalledTimes(2));
+    expect(m.run.mock.calls[0]![0]).toEqual({ params: { id: "b1" }, body: { choices: { "41": "system" } } });
   });
 });

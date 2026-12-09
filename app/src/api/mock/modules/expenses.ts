@@ -16,6 +16,7 @@ import { byKey, refKey, SIGN_INS, teamOf } from "../data/people";
 import { CATEGORY_NAMES, PROJECT_NAMES, SEED, type SeedRequest } from "../data/expenses";
 import { UPLOADS } from "../uploads";
 import { sendBackPayrollRun } from "./payroll";
+import { exportFile } from "./shared";
 
 /*
  * Expenses on the contract's paths and shapes (docs/guides/expenses.md §5): requests and their
@@ -34,10 +35,13 @@ interface Req {
   submitted_at: string | null; approved_at: string | null; authorised_at: string | null; disbursed_at: string | null;
   rejected_at: string | null; cancelled_at: string | null; created_at: string; trail: ExpenseHistoryEntry[];
   duplicate_confirmed_at: string | null;
+  /** Where it came from (docs/guides/expenses.md §6.9, §6.10); a request raised here is "hub". */
+  source?: ExpenseRequest["source"]; workbook_ref?: string | null; original_text?: string | null;
+  payment_method?: ExpenseRequest["payment_method"]; note?: string | null;
 }
 interface Req2 { id: string; number: string; by: string; status: Requisition["status"]; wid: string; submitted_at: string; approved_at: string | null; rejected_at: string | null }
 interface Pay extends Omit<Disbursement, "request_number" | "purpose" | "reference_missing"> { by: string }
-interface Cat { id: string; name: string; type: ExpenseCategory["type"]; description: string | null; active: boolean; created_at: string }
+interface Cat { id: string; name: string; type: ExpenseCategory["type"]; description: string | null; active: boolean; created_at: string; reserved?: ExpenseCategory["reserved"] }
 interface BLine { id: string; category_id: string; amount: string }
 interface Bud { id: string; number: string; department: string; year: number; lines: BLine[]; changes: BudgetChange[]; approved_at: string }
 
@@ -145,7 +149,7 @@ function detail(r: Req, u: string): ExpenseRequest {
     lines: r.lines.map((l, i) => ({ expense_request_line_id: l.id, position: i + 1, description: l.description, quantity: l.quantity, unit_price: l.unit_price, amount: l.amount })),
     payee_name: r.payee_name, bank_name: r.bank_name, account_name: r.account_name, account_name_differs: nameDiffers(r.payee_name, r.account_name),
     duplicate_confirmed_at: r.duplicate_confirmed_at,
-    source: "hub", workbook_ref: null, original_text: null, payment_method: null, note: null,
+    source: r.source ?? "hub", workbook_ref: r.workbook_ref ?? null, original_text: r.original_text ?? null, payment_method: r.payment_method ?? null, note: r.note ?? null,
     account_number: own || finance(u) || !r.account_number ? r.account_number : `••••••${r.account_number.slice(-4)}`,
     uses_profile_account: r.uses_profile_account, invoice: r.invoice, needed_on: null, requisition_id: r.requisition_id, requisition_number: reqnOf(r)?.number ?? null,
     workflow_instance_id: r.wid, budget_remaining: left.line === null ? null : m(left.line), department_remaining: left.dept === null ? null : m(left.dept),
@@ -272,6 +276,27 @@ if (toAuthorise.length) {
 }
 if (toGroup.length) group(toGroup, "cynthia");
 
+/* What the expenses workbook and Payroll recorded (guide §6.9, §6.10): paid, no approval, nobody's request. */
+CATS.push({ id: sid("category:Salaries"), name: "Salaries", type: "operating", description: null, active: true, created_at: at(20, "09:00"), reserved: "salaries" });
+function recorded(purpose: string, category: string, payee: string, payeeType: ExpenseRow["payee_type"], amount: string, ago: number, extra: Partial<Req>) {
+  n.exp += 1;
+  const when = at(ago, "12:00");
+  const r: Req = {
+    id: sid(`expense:recorded:${purpose}`), number: `EXP-${pad(n.exp)}`, requester: "cynthia", department: "Operations & People", category_id: sid(`category:${category}`),
+    project_id: null, purpose, lines: linesOf([{ description: purpose, quantity: "1", unit_price: amount }]), amount, status: "disbursed", payee_type: payeeType,
+    uses_profile_account: false, payee_name: payee, bank_name: null, account_name: null, account_number: null, invoice: null, wid: null, stage: null,
+    requisition_id: null, over_budget: false, submitted_at: when, approved_at: when, authorised_at: when, disbursed_at: when, rejected_at: null, cancelled_at: null,
+    created_at: when, trail: [], duplicate_confirmed_at: null, ...extra,
+  };
+  note(r, "expense_request.recorded", "Recorded as paid", "cynthia");
+  REQS.push(r);
+}
+recorded("Transport · Polo Club", "Travel and Transport", "Chuks Stores", "staff", "9000.00", 60, { source: "workbook", workbook_ref: "W0001-001", original_text: "Logistics to Polo Club", payment_method: "bank_transfer" });
+recorded("Printing · 200 jotters", "Branded Items and Printing", "Ikeja Prints", "vendor", "45000.00", 58, { source: "workbook", workbook_ref: "W0001-002", original_text: "PRINTING OF 200 JOTTERS", payment_method: "bank_transfer" });
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const lastMonth = new Date(Date.now() - 31 * 86400000);
+recorded(`Salaries · ${MONTHS[lastMonth.getMonth()]} ${lastMonth.getFullYear()}`, "Salaries", "Staff payroll", "staff", "4250000.00", 10, { source: "payroll", payment_method: "bank_transfer", note: "Payroll PAY-0003" });
+
 /* ------------------------------------------------------------------ *
  * Requests
  * ------------------------------------------------------------------ */
@@ -284,6 +309,7 @@ const LIST_FILTERS = {
   payee_type: (r: ExpenseRow, v: string) => r.payee_type === v,
   over_budget: (r: ExpenseRow, v: string) => String(r.over_budget) === v,
   in_flight: (r: ExpenseRow, v: string) => String(["submitted", "sent_back", ...COMMITTED].includes(r.status)) === v,
+  recorded: (r: ExpenseRow, v: string) => String((find(r.expense_request_id)?.source ?? "hub") !== "hub") === v,
 };
 const SORT = {
   submitted_at: (a: ExpenseRow, b: ExpenseRow) => String(a.submitted_at).localeCompare(String(b.submitted_at)),
@@ -303,9 +329,28 @@ const list = (rows: Req[], req: Parameters<typeof paged>[1]) =>
     sort: SORT,
   });
 const find = (id: string) => REQS.find((r) => r.id === id);
-const mine = (u: string) => REQS.filter((r) => r.requester === u);
+const mine = (u: string) => REQS.filter((r) => r.requester === u && (r.source ?? "hub") === "hub");
 
 route("GET /api/v1/expenses/mine", (req) => list(mine(req.user!), req));
+
+/* The expenses workbook (guide §6.9): Download Workbook answers 202 and the file is made; the mock holds no bytes. */
+route("POST /api/v1/expenses/workbook", (req) =>
+  finance(req.user!) ? exportFile(req.user!, "expenses-workbook-w0001") : fail(403, "CAPABILITY_REQUIRED", "You cannot download the expenses workbook"),
+);
+/* Suggest Categories on Map Values: a keyword pick, as the model would answer, or none. */
+route("POST /api/v1/expenses/workbook/category-suggestions", (req) => {
+  const values = (req.body.values as string[] | undefined) ?? [];
+  const guess = (v: string) =>
+    /transport|logistics|uber|ride/i.test(v) ? "Travel and Transport" : /print|jotter|branding/i.test(v) ? "Branded Items and Printing" : /hotel|lodging/i.test(v) ? "Accommodation and Meals" : null;
+  return ok({
+    available: true,
+    reason: null,
+    suggestions: values.map((value) => {
+      const category = guess(value);
+      return { value, category, expense_category_id: category ? sid(`category:${category}`) : null };
+    }),
+  });
+});
 route("GET /api/v1/expenses/mine/summary", (req) => {
   const own = mine(req.user!);
   const y = String(year());
@@ -547,12 +592,13 @@ export function expenseInstance(user: string, wid: string): ApprovalInstance | n
 const month = () => isoDaysAgo(0).slice(0, 7);
 const catOut = (c: Cat): ExpenseCategory => {
   const on = REQS.filter((r) => r.category_id === c.id && r.status !== "draft");
-  return { expense_category_id: c.id, name: c.name, type: c.type, description: c.description, active: c.active, created_at: c.created_at, requests: on.length, reserved: null,
+  return { expense_category_id: c.id, name: c.name, type: c.type, description: c.description, active: c.active, created_at: c.created_at, requests: on.length, reserved: c.reserved ?? null,
     spent_this_month: m(on.filter((r) => r.status === "disbursed" && r.disbursed_at?.startsWith(month())).reduce((a, r) => a + k(r.amount), 0)) };
 };
 route("GET /api/v1/expense-categories", (req) =>
   paged(CATS.map(catOut), req, {
-    search: (c) => [c.name], filters: { active: (c, v) => String(c.active) === v, type: (c, v) => c.type === v },
+    search: (c) => [c.name],
+    filters: { active: (c, v) => String(c.active) === v, type: (c, v) => c.type === v, requestable: (c, v) => String(c.active && !c.reserved) === v },
     sort: { name: (a, b) => a.name.localeCompare(b.name), spent_this_month: (a, b) => k(a.spent_this_month) - k(b.spent_this_month), created_at: (a, b) => a.created_at.localeCompare(b.created_at) },
   }),
 );

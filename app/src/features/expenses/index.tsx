@@ -4,7 +4,9 @@ import disbursementsSchema from "@mycity/contract/schemas/disbursements.js";
 import requisitionsSchema from "@mycity/contract/schemas/requisitions.js";
 import type { Budget, Disbursement, ExpenseCategory, ExpenseRequest, ExpenseRow, Requisition } from "@mycity/contract/contract.gen.ts";
 import { useState, type ReactNode } from "react";
-import { ApiError } from "@/api/client";
+import { api, ApiError } from "@/api/client";
+import { saveExport } from "@/api/exports";
+import { hrefFor, useRouter } from "@/lib/router";
 import { useApi, useInfinite, useMutation, usePaged } from "@/api/hooks";
 import { upload } from "@/api/upload";
 import { saveFile } from "@/api/download";
@@ -13,7 +15,7 @@ import { paging } from "@/features/shared/wire";
 import type { ModuleScreenProps } from "@/shell/screens";
 import { useScreenAction } from "@/shell/screen-action";
 import {
-  ActionGroup, Button, Card, CardHeader, DataView, DateField, EmptyState, ErrorState, Field, formatDate, formatDateTime, formatMoneyShort, FormFooter, Grid, HelpTerm,
+  ActionGroup, Button, Card, CardHeader, DataView, DateField, EmptyState, ErrorState, ExportButton, Field, formatDate, formatDateTime, formatMoneyShort, FormFooter, Grid, HelpTerm,
   KeyValue, KpiCard, ListDetail, LoadingRows, Money, MoneyField, PageHeader, Pager, Pill, SelectField, TextAreaField, TextField, toast, todayIso, toMoneyString, useConfirm, useContractForm, useModal, UploadField,
 } from "@mycity/ui";
 import { asTyped, DecisionForm, OwnActions, refreshAll, RequestCard, say, stagePill, useFinance, useRaise } from "./parts";
@@ -304,8 +306,11 @@ function Disbursements() {
   const waiting = usePaged("GET /api/v1/expenses", { filters: { status: "authorised" }, enabled: finance });
   const missing = usePaged("GET /api/v1/disbursements", { filters: { reference_missing: "true" }, enabled: finance });
   const paid = usePaged("GET /api/v1/disbursements", { sort: "-paid_at", enabled: finance });
+  const recorded = usePaged("GET /api/v1/expenses", { filters: { recorded: "true" }, sort: "-submitted_at", enabled: finance });
+  const { navigate } = useRouter();
   const [picked, setPicked] = useState<Disbursement | null>(null);
   const [request, setRequest] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
   if (!finance) return closed("Disbursements", "Operations & People record payments.");
   const record = (r: ExpenseRow) => modal.open({ title: `Pay ${r.number}`, body: (c) => <RecordForm request={r} close={c} /> });
   const actions = (r: ExpenseRequest) => (
@@ -316,7 +321,20 @@ function Disbursements() {
   );
   return (
     <>
-      <PageHeader title="Disbursements" sub="Transfers for authorised requests" />
+      <PageHeader
+        title="Disbursements"
+        sub="Transfers for authorised requests"
+        actions={
+          <>
+            <ExportButton message="Workbook downloaded" onExport={() => saveExport(api.call("POST /api/v1/expenses/workbook", { body: {} }))}>
+              Download Workbook
+            </ExportButton>
+            <Button icon="rows" onClick={() => navigate(hrefFor("settings", "imports", { importer: "expense_workbook" }))}>
+              Import Workbook
+            </Button>
+          </>
+        }
+      />
       <Grid cols="4m2">
         <KpiCard title="Waiting to Pay" value={String(waiting.page?.total ?? 0)} tone={waiting.page?.total ? "warn" : "ok"} onOpen={() => modal.open({ title: "Waiting to Pay", wide: true, body: () => <RequestRecords title="Waiting to Pay" filters={{ status: "authorised" }} /> })} />
         <KpiCard title="Reference Missing" value={String(missing.page?.total ?? 0)} tone={missing.page?.total ? "err" : "ok"} onOpen={() => modal.open({ title: "Reference Missing", wide: true, body: () => <MissingRecords /> })} />
@@ -348,6 +366,31 @@ function Disbursements() {
         title="Disbursement"
         list={<PaidTable list={paid} onPick={setPicked} />}
         detail={picked && <PaidCard d={picked} close={() => setPicked(null)} />}
+      />
+      <ListDetail
+        layout="modal"
+        className="mt-3"
+        open={kept !== null}
+        onClose={() => setKept(null)}
+        title="Recorded Expense"
+        list={
+          <PagedTable<ExpenseRow>
+            title={<HelpTerm help="Paid expenses brought in from the workbook or recorded by Payroll.">Recorded</HelpTerm>}
+            list={recorded}
+            rowKey={(r) => r.expense_request_id}
+            noun="expense"
+            search="Search expenses"
+            onRowClick={(r) => setKept(r.expense_request_id)}
+            empty={{ title: "Nothing Recorded", text: "Imported expenses and salaries appear here." }}
+            columns={[
+              { key: "n", label: "Reference", render: (r) => <span className="font-semibold">{r.number}</span> },
+              { key: "p", label: "Purpose", render: (r) => r.purpose },
+              { key: "d", label: "Paid On", desktop: true, render: (r) => (r.submitted_at ? formatDate(r.submitted_at) : "") },
+              { key: "a", label: "Amount", align: "n", render: (r) => <Money value={r.amount} /> },
+            ]}
+          />
+        }
+        detail={kept && <RequestCard id={kept} />}
       />
     </>
   );
@@ -660,13 +703,14 @@ function Categories() {
           rowKey={(c) => c.expense_category_id}
           noun="category"
           nounPlural="categories"
-          onRowClick={finance ? (c) => modal.open({ title: "Edit Category", body: (close) => <CategoryForm close={close} category={c} /> }) : undefined}
+          // Salaries is Payroll's (guide §6.7 rule 4): never renamed or turned off, so it opens no form.
+          onRowClick={finance ? (c) => { if (!c.reserved) modal.open({ title: "Edit Category", body: (close) => <CategoryForm close={close} category={c} /> }); } : undefined}
           columns={[
             { key: "n", label: "Category", render: (c) => <span className="font-semibold">{c.name}</span> },
             { key: "t", label: <HelpTerm help="Capital is equipment kept for years.">Type</HelpTerm>, render: (c) => (c.type === "capital" ? "Capital" : "Operating") },
             { key: "m", label: "This Month", align: "n", render: (c) => <Money value={c.spent_this_month} /> },
             { key: "r", label: "Requests", align: "n", render: (c) => c.requests, desktop: true },
-            { key: "a", label: "Offered", render: (c) => (c.active ? <Pill tone="ok">Offered</Pill> : <Pill tone="neutral">Off</Pill>), desktop: true },
+            { key: "a", label: "Offered", render: (c) => (c.reserved ? <HelpTerm help="Recorded from Payroll each month; never offered on New Request."><Pill tone="info">Payroll Only</Pill></HelpTerm> : c.active ? <Pill tone="ok">Offered</Pill> : <Pill tone="neutral">Off</Pill>), desktop: true },
           ]}
         />
       )}

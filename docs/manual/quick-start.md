@@ -160,6 +160,13 @@ icon: spark
 2. Upload the sheet, give every **Required** field a column, then read the **Preview**.
 3. Press **Commit Import**. Read [Import a spreadsheet](#settings-imports-run).
 
+## Bring In Paid Expenses {#qs-expenses-workbook role="People & HR" icon=wallet screen=expenses/disbursements needs="expenses create, cap expenses.finance"}
+
+1. Open [Expenses · Disbursements](/expenses?tab=disbursements) and press **Download Workbook**.
+2. Fill in its blank rows, then press **Import Workbook** and upload it.
+3. Press **Keep File** or **Keep Hub** on any row that asks, then **Commit Import**. Read
+   [Bring in expenses from the workbook](#expenses-workbook).
+
 ## Set a Department's Head {#qs-department-head role="People & HR" icon=building screen=people/departments needs="people edit"}
 
 ![A department, open](shot:qs-department-head)

@@ -2,7 +2,7 @@ import type { ImportValueField, ImportValueList } from "@mycity/contract/contrac
 import type { PersonRef } from "@/api/types/common";
 import { EmployeePicker } from "@/features/shared/pickers";
 import { places } from "@/features/shared/places";
-import { AddressField, Card, CardHeader, EmptyState, Field, SelectField } from "@mycity/ui";
+import { AddressField, Button, Card, CardHeader, EmptyState, Field, SelectField, toast } from "@mycity/ui";
 
 /**
  * Settings · Imports, the Map Values step (docs/guides/foundation.md §5, Map Values): each distinct
@@ -71,14 +71,54 @@ function PlaceChoice({ value, onChange }: { value: string | null; onChange: (t: 
   return <AddressField level="city" places={places} value={value ? { token: value } : null} onChange={(p) => onChange({ to: p?.token ?? null })} placeholder="Pick a city" />;
 }
 
-export function ImportValues({ list, choices, onChange }: { list: ImportValueList; choices: ValueChoices; onChange: (next: ValueChoices) => void }) {
+/**
+ * A model's suggestion for one list field's values still left empty, offered by the importer's own
+ * screen (Expenses' Suggest Categories, docs/guides/expenses.md §6.9 rule 5): the value as spelt,
+ * and the option it picks or null. The person confirms or changes each before anything is saved.
+ */
+export type ValueSuggester = { field: string; label: string; run: (values: string[]) => Promise<Record<string, string | null>> };
+
+/** Values asked about at once: the server reads 25 at a time. */
+const SUGGEST_BATCH = 25;
+
+export function ImportValues({ list, choices, onChange, suggest }: { list: ImportValueList; choices: ValueChoices; onChange: (next: ValueChoices) => void; suggest?: ValueSuggester }) {
   if (list.fields.length === 0) return <EmptyState title="Nothing To Map" text="This sheet has no values to match." icon="check" />;
   const set = (field: string, value: string, t: ValueTarget) => onChange({ ...choices, [field]: { ...(choices[field] ?? {}), [value]: t } });
+  // Ask about the values still left empty, 25 at a time, and fill each the model placed.
+  const ask = async () => {
+    if (!suggest) return;
+    const open = Object.entries(choices[suggest.field] ?? {}).filter(([, t]) => "to" in t && t.to === null).map(([v]) => v);
+    if (open.length === 0) {
+      toast("Every value is mapped");
+      return;
+    }
+    const picked: Record<string, ValueTarget> = {};
+    try {
+      for (let i = 0; i < open.length; i += SUGGEST_BATCH) {
+        const got = await suggest.run(open.slice(i, i + SUGGEST_BATCH));
+        for (const [v, to] of Object.entries(got)) if (to) picked[v] = { to };
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No suggestions. Try again.");
+      return;
+    }
+    onChange({ ...choices, [suggest.field]: { ...(choices[suggest.field] ?? {}), ...picked } });
+    toast(`${Object.keys(picked).length} of ${open.length} suggested`);
+  };
   return (
     <div className="grid gap-3">
       {list.fields.map((f) => (
         <Card key={f.field}>
-          <CardHeader title={f.label} />
+          <CardHeader
+            title={f.label}
+            right={
+              suggest?.field === f.field && (
+                <Button size="sm" icon="spark" onClick={ask}>
+                  {suggest.label}
+                </Button>
+              )
+            }
+          />
           {f.values.length === 0 && <p className="text-sm text-subtle-foreground">No values in this column.</p>}
           {f.values.map((v) => {
             const t = choices[f.field]?.[v.value];

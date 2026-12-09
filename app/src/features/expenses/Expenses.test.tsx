@@ -132,6 +132,39 @@ describe("Expenses · Disbursements", () => {
   }, 40000);
 });
 
+describe("Expenses · the workbook (guide §6.9, §6.10)", () => {
+  it("Disbursements offers Download Workbook and Import Workbook, and lists what was recorded, which opens From Workbook", async () => {
+    await as("cynthia@mycityapp.io", <Expenses tab="disbursements" id={null} />, "Disbursements");
+    expect(screen.getByRole("button", { name: "Download Workbook" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import Workbook" })).toBeTruthy();
+    fireEvent.click(await screen.findByText("Printing · 200 jotters", {}, { timeout: 5000 }));
+    const dialog = await screen.findByRole("dialog", { name: "Recorded Expense" }, { timeout: 5000 });
+    expect(await within(dialog).findByText("From Workbook", {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(dialog).getByText("W0001-002")).toBeTruthy();
+    expect(within(dialog).queryByText("Budget Left")).toBeNull();
+  }, 40000);
+
+  it("a month's salaries read From Payroll, and are nobody's own request", async () => {
+    await as("cynthia@mycityapp.io", <Expenses tab="disbursements" id={null} />, "Disbursements");
+    fireEvent.click(await screen.findByText(/^Salaries · /, {}, { timeout: 5000 }));
+    const dialog = await screen.findByRole("dialog", { name: "Recorded Expense" }, { timeout: 5000 });
+    expect(await within(dialog).findByText("From Payroll", {}, { timeout: 5000 })).toBeTruthy();
+    const mine = await api.call("GET /api/v1/expenses/mine", { query: {} as never });
+    expect(mine.data.some((r) => r.purpose.startsWith("Salaries"))).toBe(false);
+  }, 40000);
+
+  it("New Request's categories leave Salaries out", async () => {
+    await as("chidera@mycityapp.io", <MyRequestsPage />, "My Requests");
+    fireEvent.click(screen.getAllByRole("button", { name: "New Request" })[0]);
+    const form = await screen.findByRole("dialog", { name: "New Request" }, { timeout: 5000 });
+    fireEvent.click(within(form).getByRole("button", { name: "Pick Category" }));
+    const pop = await screen.findByRole("dialog", { name: "Pick Category" }, { timeout: 5000 });
+    const options = await within(pop).findAllByRole("option", {}, { timeout: 5000 });
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.some((o) => /Salaries/.test(o.textContent ?? ""))).toBe(false);
+  }, 40000);
+});
+
 describe("Expenses · Projects", () => {
   it("a project's request opens the request (F10)", async () => {
     await as("cynthia@mycityapp.io", <Expenses tab="projects" id={null} />, "Projects");
