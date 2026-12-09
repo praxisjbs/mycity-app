@@ -124,6 +124,13 @@ describeDb("the expenses workbook and salaries against the real migrations", () 
     expect((await h.as("ops").get("/expenses/mine")).body.data).toHaveLength(0);
     expect((await h.as("ops").get("/expenses/mine/summary")).body.disbursed_this_year).toBe("0.00");
     expect((await h.as("ops").get("/expenses?recorded=true")).body.data).toHaveLength(4);
+    // One Paid list: asked with recorded=true, Disbursements lists them as paid, marked, never Reference Missing.
+    const paid = (await h.as("ops").get("/disbursements?recorded=true")).body.data;
+    expect(paid).toHaveLength(4);
+    expect(paid.every((d) => d.source === "workbook" && d.disbursement_id === null && d.reference_missing === false && /^EXP-/.test(d.number))).toBe(true);
+    expect(paid.map((d) => d.paid_on).sort()[0]).toBe("2026-02-05");
+    expect((await h.as("ops").get("/disbursements")).body.data).toHaveLength(0);
+    expect((await h.as("ops").get("/disbursements?recorded=true&reference_missing=true")).body.data).toHaveLength(0);
     expect((await h.as("ops").get("/expenses?recorded=false")).body.data).toHaveLength(0);
     const salaries = await one("SELECT expense_category_id, reserved FROM expense_category WHERE reserved = 'salaries'");
     expect(salaries).toBeTruthy();

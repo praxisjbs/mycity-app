@@ -36,7 +36,8 @@ module.exports = defineManifest({
       params: c.disbursements.DisbursementListQuery,
       permission: ["expenses", "view"],
       run: async (_client, params, actor) => ((await holdsCapability(actor, "expenses.finance")) ? service.list(params, actor.scope) : envelope([], 1, 0)),
-      cite: (row) => ({ type: "disbursement", id: row.disbursement_id, label: `${row.number}, ${row.request_number}` }),
+      // A recorded expense (recorded=true) has no transfer of its own: it cites its request.
+      cite: (row) => (row.disbursement_id ? { type: "disbursement", id: row.disbursement_id, label: `${row.number}, ${row.request_number}` } : { type: "expense", id: row.expense_request_id, label: `${row.number}, ${row.purpose}` }),
     },
   ],
   summaries: [

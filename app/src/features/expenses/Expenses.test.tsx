@@ -133,11 +133,11 @@ describe("Expenses · Disbursements", () => {
 });
 
 describe("Expenses · the workbook (guide §6.9, §6.10)", () => {
-  it("Disbursements offers Download Workbook and Import Workbook, and lists what was recorded, which opens From Workbook", async () => {
+  it("Disbursements offers Download Workbook and Import Workbook; the Paid list holds what was recorded, marked From Workbook, which opens its expense", async () => {
     await as("cynthia@mycityapp.io", <Expenses tab="disbursements" id={null} />, "Disbursements");
     expect(screen.getByRole("button", { name: "Download Workbook" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Import Workbook" })).toBeTruthy();
-    fireEvent.click(await screen.findByText("Printing · 200 jotters", {}, { timeout: 5000 }));
+    fireEvent.click(await screen.findByText("Ikeja Prints", {}, { timeout: 5000 }));
     const dialog = await screen.findByRole("dialog", { name: "Recorded Expense" }, { timeout: 5000 });
     expect(await within(dialog).findByText("From Workbook", {}, { timeout: 5000 })).toBeTruthy();
     expect(within(dialog).getByText("W0001-002")).toBeTruthy();
@@ -146,7 +146,7 @@ describe("Expenses · the workbook (guide §6.9, §6.10)", () => {
 
   it("a month's salaries read From Payroll, and are nobody's own request", async () => {
     await as("cynthia@mycityapp.io", <Expenses tab="disbursements" id={null} />, "Disbursements");
-    fireEvent.click(await screen.findByText(/^Salaries · /, {}, { timeout: 5000 }));
+    fireEvent.click(await screen.findByText("Staff payroll", {}, { timeout: 5000 }));
     const dialog = await screen.findByRole("dialog", { name: "Recorded Expense" }, { timeout: 5000 });
     expect(await within(dialog).findByText("From Payroll", {}, { timeout: 5000 })).toBeTruthy();
     const mine = await api.call("GET /api/v1/expenses/mine", { query: {} as never });

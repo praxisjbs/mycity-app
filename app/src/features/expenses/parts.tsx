@@ -399,7 +399,7 @@ function clampWords(text: string | null | undefined): string | null {
 }
 
 /** Where a recorded expense came from (docs/guides/expenses.md §6.9, §6.10); a request raised in the hub has none. */
-const SOURCE: Record<string, string> = { workbook: "From Workbook", payroll: "From Payroll" };
+export const SOURCE: Record<string, string> = { workbook: "From Workbook", payroll: "From Payroll" };
 const PAID_BY: Record<string, string> = { bank_transfer: "Bank transfer", cash: "Cash", card: "Card", other: "Other" };
 
 export function RequestCard({ id, actions }: { id: string; actions?: (r: ExpenseRequest) => ReactNode }) {
