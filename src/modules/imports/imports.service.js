@@ -148,6 +148,12 @@ async function setValues(batchId, body, actor) {
   return withBatch(row);
 }
 
+/** Keep the person's answer on each row that asks (Keep File, Keep Hub); the preview runs again after. */
+async function setChoices(batchId, body, actor) {
+  const row = await tx((client) => engine.setChoices(client, batchId, body, actor));
+  return withBatch(row);
+}
+
 /** Validate, match and run the whole commit, rolled back. */
 async function preview(batchId, body, actor) {
   const out = await engine.preview(batchId, { ...body, actor });
@@ -270,6 +276,7 @@ async function aiSummary(client, params, now = new Date()) {
 }
 
 module.exports = {
+  setChoices,
   aiSummary,
   importerOf,
   batchOf,

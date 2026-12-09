@@ -17,6 +17,7 @@ const { defineEvents, WORKFLOW } = require("../../shared/events/catalogue");
 const { defineNotification } = require("../../shared/notifications/fanout");
 const { defineDocumentType } = require("../../shared/documents/types");
 const outbox = require("../../shared/events/outbox");
+const vault = require("../../shared/documents/vault");
 const workflow = require("../../shared/workflow/engine");
 
 const EVENTS = defineEvents("expenses", {
@@ -28,6 +29,10 @@ const EVENTS = defineEvents("expenses", {
   "expense_request.sent_back": { summary: "An expense request was sent back to its requester" },
   "expense_request.cancelled": { summary: "An expense request was cancelled" },
   "expense_request.withdrawn": { summary: "An approved expense request was withdrawn before it was paid" },
+  "expense_request.recorded": { summary: "A paid expense was recorded from the expenses workbook or from Payroll" },
+  "expense_request.amount_changed": { summary: "A recorded expense took a new amount from the expenses workbook" },
+  "expense_request.archived": { summary: "A recorded expense was taken back when its import was reverted" },
+  "expense_workbook.requested": { summary: "Someone downloaded the expenses workbook" },
 });
 
 /** The approval flow every request opens (seeded in 8100; DEFAULTS in shared/workflow/definitions.js). */
@@ -36,6 +41,11 @@ const DEFINITION_KEY = "expenses.request";
 /** An invoice a request holds, once claimed from the upload engine (shared/documents/vault claim). */
 const INVOICE_DOC_TYPE = "expense_invoice";
 defineDocumentType(INVOICE_DOC_TYPE, { label: "Expense Invoice", module: "expenses", sensitivity: "normal" });
+
+/** Download Workbook's file (expenses.workbook.js): only the person who asked downloads it, or the CEO. */
+const WORKBOOK_DOC_TYPE = "expense_workbook";
+defineDocumentType(WORKBOOK_DOC_TYPE, { label: "Expenses workbook", module: "expenses", sensitivity: "restricted", export: true });
+vault.defineAccess(WORKBOOK_DOC_TYPE, async (_client, user, doc) => user.is_ceo === true || (Boolean(user.user_id) && doc.uploaded_by === user.user_id));
 
 defineNotification(EVENTS.EXPENSE_REQUEST_WITHDRAWN, {
   to: [{ subject: true }],
@@ -62,4 +72,17 @@ outbox.register(WORKFLOW.WORKFLOW_CHANGES_REQUESTED, "expenses.sent_back", (even
   ofRequest(event) ? service().sentBack(event.entity.id, event.payload) : undefined,
 );
 
-module.exports = { EVENTS, DEFINITION_KEY, INVOICE_DOC_TYPE };
+outbox.register(EVENTS.EXPENSE_WORKBOOK_REQUESTED, "expenses.build_workbook", (event, ctx) =>
+  require("./expenses.workbook").buildWorkbookFile(event, ctx),
+);
+
+/*
+ * Each month's salaries are an expense (guide §6.10): when Payroll marks a run paid, its net paid is
+ * recorded once, as one request under Salaries. The key is Payroll's own (catalogue), so this file
+ * names it as a string rather than loading the payroll module.
+ */
+outbox.register("payroll_run.paid", "expenses.payroll_paid", (event) =>
+  service().recordSalariesFromRun(event.payload && event.payload.payroll_run_id, event.actor_user_id),
+);
+
+module.exports = { EVENTS, DEFINITION_KEY, INVOICE_DOC_TYPE, WORKBOOK_DOC_TYPE };

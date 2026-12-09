@@ -24,6 +24,8 @@ const ExpenseCategory = z
     type: CategoryType,
     description: z.string().nullable(),
     active: z.boolean(),
+    /** A category the code makes and keeps (Salaries, guide §6.7 rule 4): never offered on New Request, never renamed. */
+    reserved: z.enum(["salaries"]).nullable(),
     spent_this_month: money,
     requests: z.number().int().min(0),
     created_at: isoDateTime,
@@ -31,7 +33,12 @@ const ExpenseCategory = z
   .strict();
 
 const ExpenseCategoryListQuery = listQuery(
-  { active: flag.optional(), type: CategoryType.optional() },
+  {
+    active: flag.optional(),
+    type: CategoryType.optional(),
+    /** New Request's picker: the categories a request may name (active, and not reserved). */
+    requestable: flag.optional(),
+  },
   ["name", "spent_this_month", "created_at"],
 );
 const ExpenseCategoryPage = Paged(ExpenseCategory);

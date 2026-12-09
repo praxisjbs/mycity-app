@@ -51,7 +51,7 @@ const ROWS = `
               ELSE (bl.amount - bl.committed_amount - bl.spent_amount)::numeric(18,2) END AS budget_remaining,
          dr.remaining AS department_remaining,
          er.approved_at, er.authorised_at, er.disbursed_at, er.rejected_at, er.cancelled_at, er.sent_back_at,
-         er.created_at,
+         er.created_at, er.source, er.workbook_ref, er.original_text, er.payment_method, er.note,
          search_fold(er.number || ' ' || er.purpose || ' ' || e.first_name || ' ' || e.last_name || ' ' || ec.name
                      || ' ' || COALESCE(er.payee_name, '')) AS haystack
     FROM expense_request er
@@ -90,7 +90,8 @@ const FULL_OUT = `${ROW_OUT}, v.expense_category_id, v.project_id, v.department_
   v.payee_name, v.bank_name, v.account_name, v.account_number, v.uses_profile_account, v.duplicate_confirmed_at, v.invoice,
   v.invoice_document_id, v.needed_on, v.requisition_id, v.requisition_number, v.workflow_instance_id,
   v.approval_state, v.approval_opened_by, v.budget_line_id, v.budget_remaining, v.department_remaining, v.approved_at,
-  v.authorised_at, v.disbursed_at, v.rejected_at, v.cancelled_at, v.created_at, v.employee_id`;
+  v.authorised_at, v.disbursed_at, v.rejected_at, v.cancelled_at, v.created_at, v.employee_id,
+  v.source, v.workbook_ref, v.original_text, v.payment_method, v.note`;
 
 /** The SQL for each field ExpenseListQuery allow-lists; the first is the default order. */
 const SORTS = { submitted_at: "v.submitted_at", amount: "v.amount", number: "v.number", created_at: "v.created_at" };
@@ -114,6 +115,9 @@ function filters(query, params) {
   if (query.employee_id) parts.push(`v.employee_id = ${add(query.employee_id)}::uuid`);
   if (query.requisition_id) parts.push(`v.requisition_id = ${add(query.requisition_id)}::uuid`);
   if (query.ungrouped) parts.push("v.requisition_id IS NULL");
+  // My Requests are the ones raised in the hub: what an import or Payroll recorded is nobody's request.
+  if (query.hub_only) parts.push("v.source = 'hub'");
+  if (query.recorded !== undefined) parts.push(`(v.source <> 'hub') = ${add(query.recorded)}::boolean`);
   // Somebody else's draft is theirs alone until it is sent.
   if (query.reader_employee_id !== undefined)
     parts.push(`(v.status <> 'draft' OR v.employee_id = ${add(query.reader_employee_id)}::uuid)`);
@@ -209,7 +213,7 @@ async function mineSummary(db, employeeId, yearStart) {
             count(*) FILTER (WHERE er.status = 'rejected'
               AND (er.rejected_at AT TIME ZONE 'Africa/Lagos')::date >= $2::date)::int AS rejected
        FROM expense_request er
-      WHERE er.employee_id = $1`,
+      WHERE er.employee_id = $1 AND er.source = 'hub'`,
     [employeeId, yearStart],
   );
   return rows[0];
@@ -380,6 +384,7 @@ const DUPLICATE_WINDOW = "30 days";
  * The caller's `$` params give the requester, the account number and the amount.
  */
 const DUPLICATE_MATCH = (requester, account, amount) => `o.submitted_at IS NOT NULL
+        AND o.source = 'hub'
         AND o.amount = ${amount}
         AND (o.employee_id = ${requester} OR (${account} IS NOT NULL AND o.account_number = ${account}))
         AND ${OTHER_STATUS} NOT IN ('cancelled', 'rejected')`;
@@ -699,7 +704,208 @@ async function departmentName(db, id) {
   return rows[0] ? rows[0].name : null;
 }
 
+/* ------------------------------------------------------------------ *
+ * Recorded expenses: the workbook and Payroll (guide §6.9, §6.10)
+ * ------------------------------------------------------------------ */
+
+/** The columns a recorded expense is written with, beside FIELDS. */
+const RECORDED = [
+  "number", "employee_id", "currency", "status", "source", "workbook_ref", "source_key", "original_text",
+  "payment_method", "note", "budget_line_id", "over_budget", "submitted_at", "approved_at", "authorised_at",
+  "disbursed_at",
+];
+
+/** A paid expense recorded from the workbook or Payroll, in one insert. */
+async function insertRecorded(client, row) {
+  const cols = [...RECORDED, ...FIELDS];
+  const values = cols.map((k) => (row[k] === undefined ? null : row[k]));
+  const { rows } = await client.query(
+    `INSERT INTO expense_request (${cols.join(", ")})
+     VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})
+     RETURNING *`,
+    values,
+  );
+  return rows[0];
+}
+
+/** What a workbook row is matched against: the request, where it came from and its amount. */
+const MATCH_COLS = `er.expense_request_id, er.number, er.amount::text AS amount, er.source, er.status,
+  er.workbook_ref, ec.reserved AS category_reserved`;
+
+/** The request a workbook row's Ref names: an EXP number, else a workbook reference. */
+async function matchByRef(db, ref) {
+  const { rows } = await db.query(
+    `SELECT ${MATCH_COLS}
+       FROM expense_request er JOIN expense_category ec ON ec.expense_category_id = er.expense_category_id
+      WHERE (upper(er.number) = upper($1) OR upper(er.workbook_ref) = upper($1)) AND er.status <> 'draft'
+      ORDER BY (upper(er.number) = upper($1)) DESC, er.expense_request_id
+      LIMIT 1`,
+    [ref],
+  );
+  return rows[0] || null;
+}
+
+/** The request recorded from a row with this fingerprint (or a Payroll month's key). */
+async function matchBySourceKey(db, key) {
+  const { rows } = await db.query(
+    `SELECT ${MATCH_COLS}
+       FROM expense_request er JOIN expense_category ec ON ec.expense_category_id = er.expense_category_id
+      WHERE er.source_key = $1`,
+    [key],
+  );
+  return rows[0] || null;
+}
+
+/**
+ * A request raised in the hub that a new workbook row may repeat (guide §6.9 rule 7): the same
+ * payee (spacing and case aside), the same amount, sent within 30 days of the day paid, not
+ * cancelled or rejected. The newest first.
+ */
+async function hubDuplicateOf(db, { payee_name: payee, amount, paid_on: paidOn }) {
+  const { rows } = await db.query(
+    `SELECT er.expense_request_id, er.number
+       FROM expense_request er
+       LEFT JOIN workflow_instance wi ON wi.workflow_instance_id = er.workflow_instance_id
+      WHERE er.source = 'hub' AND er.submitted_at IS NOT NULL
+        AND er.status NOT IN ('draft', 'cancelled', 'rejected')
+        AND COALESCE(wi.state, '') NOT IN ('rejected', 'timeout_rejected')
+        AND er.amount = $2::numeric
+        AND regexp_replace(lower(COALESCE(er.payee_name, '')), '[^a-z0-9]', '', 'g') = regexp_replace(lower($1), '[^a-z0-9]', '', 'g')
+        AND (er.submitted_at AT TIME ZONE 'Africa/Lagos')::date BETWEEN $3::date - 30 AND $3::date + 30
+      ORDER BY er.submitted_at DESC, er.expense_request_id
+      LIMIT 1`,
+    [payee, amount, paidOn],
+  );
+  return rows[0] || null;
+}
+
+/**
+ * The salaries already recorded for a month paid (YYYY-MM), from `source` (workbook or payroll),
+ * not cancelled: the first, or null (guide §6.10 rule 3).
+ */
+async function salariesOfMonth(db, month, source) {
+  const { rows } = await db.query(
+    `SELECT er.expense_request_id, er.number
+       FROM expense_request er JOIN expense_category ec ON ec.expense_category_id = er.expense_category_id
+      WHERE ec.reserved = 'salaries' AND er.source = $2 AND er.status = 'disbursed'
+        AND to_char(er.disbursed_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') = $1
+      ORDER BY er.disbursed_at, er.expense_request_id
+      LIMIT 1`,
+    [month, source],
+  );
+  return rows[0] || null;
+}
+
+/** A recorded expense's new amount, on the request and on its line when it has one. */
+async function setRecordedAmount(client, id, amount) {
+  const { rows } = await client.query(
+    "UPDATE expense_request SET amount = $2, updated_at = now() WHERE expense_request_id = $1 RETURNING *",
+    [id, amount],
+  );
+  await client.query(
+    `UPDATE expense_request_line SET amount = $2, unit_price = $2, quantity = 1
+      WHERE expense_request_id = $1
+        AND (SELECT count(*) FROM expense_request_line l WHERE l.expense_request_id = $1) = 1`,
+    [id, amount],
+  );
+  return rows[0] || null;
+}
+
+/**
+ * A recorded expense taken back (an import reverted): cancelled, and its workbook reference and
+ * fingerprint let go, so the same row may be imported again.
+ */
+async function archiveRecorded(client, id) {
+  const { rows } = await client.query(
+    `UPDATE expense_request
+        SET status = 'cancelled', cancelled_at = now(), workbook_ref = NULL, source_key = NULL, updated_at = now()
+      WHERE expense_request_id = $1 AND status = 'disbursed' AND source <> 'hub'
+      RETURNING *`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+/** The person whose login pressed something, for a request recorded after commit (an outbox handler). */
+async function employeeOfUser(db, userId) {
+  if (!userId) return null;
+  const { rows } = await db.query("SELECT employee_id FROM app_user WHERE user_id = $1", [userId]);
+  return rows[0] ? rows[0].employee_id : null;
+}
+
+/**
+ * One page of every expense the workbook download lists (guide §6.9 rule 1): sent and not
+ * cancelled or rejected, newest paid first, with the names its columns show and its lines.
+ */
+function workbookPage(db, query) {
+  return pageQuery(
+    db,
+    `SELECT er.expense_request_id, er.number, er.source, er.workbook_ref, er.purpose, er.amount::text AS amount,
+            er.payee_name, er.payee_type, er.payment_method, er.note,
+            (COALESCE(er.disbursed_at, er.submitted_at) AT TIME ZONE 'Africa/Lagos')::date::text AS paid_on,
+            er.status, ec.name AS category, d.name AS department, pr.name AS project,
+            COALESCE((SELECT json_agg(json_build_object('description', l.description, 'amount', l.amount::text) ORDER BY l.position)
+                        FROM expense_request_line l WHERE l.expense_request_id = er.expense_request_id), '[]'::json) AS lines,
+            ${TOTAL_COL}
+       FROM expense_request er
+       JOIN expense_category ec ON ec.expense_category_id = er.expense_category_id
+       LEFT JOIN department d ON d.department_id = er.department_id
+       LEFT JOIN project pr ON pr.project_id = er.project_id
+       LEFT JOIN workflow_instance wi ON wi.workflow_instance_id = er.workflow_instance_id
+      WHERE er.submitted_at IS NOT NULL AND er.status NOT IN ('draft', 'cancelled', 'rejected')
+        AND COALESCE(wi.state, '') NOT IN ('rejected', 'timeout_rejected')
+      ORDER BY COALESCE(er.disbursed_at, er.submitted_at) DESC, er.expense_request_id`,
+    [],
+    query,
+  );
+}
+
+/** A department by its name or code, any case (the workbook names one), or null. */
+async function departmentIdByName(db, name) {
+  const { rows } = await db.query(
+    "SELECT department_id FROM department WHERE lower(name) = lower($1) OR lower(code) = lower($1) ORDER BY department_id LIMIT 1",
+    [name],
+  );
+  return rows[0] ? rows[0].department_id : null;
+}
+
+/** Whether a name is an employee's (first and last, any case and spacing): a staff payee. */
+async function isStaffName(db, name) {
+  const { rows } = await db.query(
+    `SELECT 1 FROM employee
+      WHERE regexp_replace(lower(first_name || last_name), '[^a-z]', '', 'g') = regexp_replace(lower($1), '[^a-z]', '', 'g')
+      LIMIT 1`,
+    [name],
+  );
+  return rows.length > 0;
+}
+
+/** The departments a workbook row may name, for Map Values: every active one, by name. */
+async function departmentChoices(db) {
+  const { rows } = await db.query("SELECT department_id AS value, name AS label FROM department WHERE active ORDER BY lower(name), department_id");
+  return rows;
+}
+
+/** The projects a workbook row may name, for Map Values: every one not cancelled, by name. */
+async function projectChoices(db) {
+  const { rows } = await db.query("SELECT project_id AS value, name AS label FROM project WHERE status <> 'cancelled' ORDER BY lower(name), project_id");
+  return rows;
+}
+
 module.exports = {
+  departmentChoices,
+  projectChoices,
+  insertRecorded,
+  matchByRef,
+  matchBySourceKey,
+  hubDuplicateOf,
+  salariesOfMonth,
+  setRecordedAmount,
+  archiveRecorded,
+  employeeOfUser,
+  workbookPage,
+  departmentIdByName,
+  isStaffName,
   banks,
   historyOf,
   duplicatesOf,

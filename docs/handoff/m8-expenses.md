@@ -92,7 +92,7 @@ and put within a requisition" at 22:47 and "we should even have requisitions bef
 11. **Nothing is imported** from the expenditure sheet: its rows have no transaction references, its
     Category column is the payee type, departments are typed by hand, and salaries are 72% of the
     2026 tab's amount (₦17.29M of ₦24.06M, five monthly rows; corrected 05/11/2026, it read 36%)
-    and belong to payroll (M6). The sheet stays MyCity's archive and shapes the staging demo rows.
+    and belong to payroll (M6). The sheet stays MyCity's archive and shapes the staging demo rows. **Replaced by decision 18 (JBS Praxis, 09/12/2026).**
 12. **One category and one project per request**, chosen on the request; lines carry description,
     quantity and unit price. The request's total is the sum of its lines; one invoice covers it.
 13. **Cancelling**: the requester cancels until Operations & People approve; after that only an
@@ -108,6 +108,26 @@ and put within a requisition" at 22:47 and "we should even have requisitions bef
     manages a project sets up the request "within that project"). Expenses · Projects offers New
     Request with the project filled; it is New Request's own form and service, the project still
     changeable. PR 7.
+
+18. **Decision 11 is replaced: the expenditure sheet is imported** (JBS Praxis, 09/12/2026, with
+    MyCity asking to see what was already spent when it sets next year's budgets). Its rows come in
+    as paid expenses through the Expenses Workbook importer, cleaned and matched (guide §6.9).
+19. **The expenses workbook stays a second way in, at any time** (JBS Praxis, 09/12/2026): no
+    cut-over date. Download Workbook gives every expense in the hub in a branded, locked workbook
+    (header, column positions and the hub's rows locked; dates, amounts and dropdowns validated);
+    new rows are recorded by importing it back. Its rows are paid records: only an
+    `expenses.finance` holder imports them, and each records who imported it.
+20. **New workbook rows number themselves**: the download's number and the row's place
+    (`W0012-001`); the hub gives the EXP number on import and keeps both (JBS Praxis, 09/12/2026).
+21. **Nothing is entered twice** (JBS Praxis, 09/12/2026): rows already in the hub are counted and
+    left alone; a row whose amount changed, or a likely duplicate of a request raised in the hub,
+    waits for the person to pick Keep File or Keep Hub on that row.
+22. **Categories are cleaned by keyword rules, then the model on Fast** for what the rules cannot
+    place, every suggestion confirmed by the person (JBS Praxis, 09/12/2026). A payment listing many
+    items is one request, its items listed.
+23. **Salaries are an expense** (JBS Praxis, 09/12/2026, replacing guide §6.7's "Salaries are not a
+    category"): the reserved category Salaries; each month's **net paid** recorded when Payroll
+    marks the run paid, the past months from the workbook, never a month twice (guide §6.10).
 
 ---
 
@@ -150,6 +170,8 @@ and put within a requisition" at 22:47 and "we should even have requisitions bef
   - [x] PR 8 · every AI card of guide §9 as each role of §8: the matrix (`ai-matrix.test.js`) and the cards end to end (`ai-actions-expenses.test.js`) green; the evaluation set holds a case per card and a read per role, each listed (`eval-assistant.js --list`); run on staging with a provider before release
   - [x] PR 8 · no M8 form on `ai-forms-gaps.json` (0 gaps); no stale User Guide picture; no empty M8 file to delete
   - [x] PR 8 · PROGRESS: #56 to #61 and #106 Built (`On staging` once deployed and walked)
+- [x] Workbook PR 1 · docs, migration 8050, seed 8102, contract, the engine's row choices, the importer, Download Workbook, Suggest Categories, Salaries from Payroll, tests (09/12/2026)
+- [ ] Workbook PR 2 · the screens, the mock, the User Guide's section and pictures, PROGRESS
 
 ---
 
@@ -164,6 +186,8 @@ and put within a requisition" at 22:47 and "we should even have requisitions bef
 
 ## 6 · Log
 
+- 09/12/2026 · JP · Workbook PR 1 (guide Appendix A), the backend. Built: migration 8050 (`source`, `workbook_ref`, `source_key`, `original_text`, `payment_method`, `note` on a request; `reserved` on a category) and seed 8102 (the `expense_workbook` scheme, W0001); `ImportChoices` and `PUT /imports/:id/choices` (foundation.md §5); `expenses.clean.js` (dates repaired, descriptions, payees, keyword categories, fingerprints), `expenses.import.js` (the Expenses Workbook importer: the template, MyCity's sheet with its hidden 2025 tab, the Projects tab tagging only), `expenses.workbook.js` (Download Workbook, locked, its blank rows numbering themselves), `expenses.workbook-ai.js` (Suggest Categories, Fast, chosen by JBS Praxis); Salaries reserved (kept off New Request, never renamed or retired) and recorded from `payroll_run.paid` as net paid, once a month. Read against MyCity's real sheet in the session's scratchpad only (450 rows, no fingerprint twice, 75 dates read swapped, 32 lumps): it is never committed; every test is invented. Tests: `expenses.clean.test.js`, `tests/integration/expenses-workbook.test.js`, the route lists. Next: PR 2, the screens.
+- 09/12/2026 · JP · Decisions 18 to 23 taken by JBS Praxis (decision 11 replaced): the expenditure sheet imported, the expenses workbook a second way in at any time, rows numbered W0012-001, nothing entered twice (Keep File or Keep Hub), categories by rules then Fast, salaries an expense from Payroll. Planned and built in two PRs on the session's branch (guide Appendix A): PR 1 the docs and the backend, PR 2 the screens and the User Guide.
 - 25/11/2026 · JP · QA audit BG-018, BG-019, BG-020, from JBS Praxis's decisions of 25/11/2026 (`docs/qa-audit/LOW-ITEMS-PLAN.md`). BG-018: an account number of one digit repeated is refused (contract), and the modal shows Name Differs when the account name does not hold the payee's name (`account_name_differs`; guide §6.1 rule 8); no bank name enquiry (a Change Report). BG-019: Expenses · Disbursements follows `expenses.finance` in `app/src/shell/access.ts` and `src/shared/search/screens.js`. BG-020: a possible duplicate is the same requester or the same account, the same amount, within 30 days, not cancelled or rejected (`expenses.repo` `DUPLICATE_MATCH`); Send Request is refused 409 `EXPENSE_POSSIBLE_DUPLICATE` naming the earlier requests until Send Anyway (`confirm_duplicate`; `ExpenseSubmit` replaces `EmptyBody` on `/mine/:id/submit`), kept as `duplicate_confirmed_at` (migration 8040) and read "Sent despite a possible duplicate" on the modal (guide §6.8 rules 1 and 2). Decision 4 and the rest of §2 unchanged. Tests: `tests/integration/expenses.test.js` (both paths), `src/modules/expenses/expenses.test.js`, `src/shared/search/screens.test.js`, `app/src/features/expenses/Expenses.test.tsx`. Next: retake `expenses-new-request` and `expenses-approvals` with the shots run.
 - 24/11/2026 · JP · QA audit BG-007 (F56b), decided as a warning, never a block (guide §6.6 rule 3, decision 7): New Request shows Budget Left, Department Left and the Over Budget pill once a category is picked, from the new read `GET /expenses/mine/budget-check` (`expenses` create; the department the requester's own when blank; nothing kept), the same line and count as sending (`expenses.budget-check.js` `preview`). Guide §3, §5, §6.6, §10.1, §11; `docs/manual/expenses.md` step 4 and the Over Budget tip; the mock answers it. Tests: `tests/integration/budgets.test.js` (the route), `app/src/features/expenses/Expenses.test.tsx` (the form). Next: retake `expenses-new-request` with the shots run.
 - 13/11/2026 · TB · Filming the M8 video (`docs/runbooks/training-videos.md`): a line may take money off (a discount, an amount already paid; migration 8030, guide §6.1 rule 1), Read Invoice reads them and the amount due (guide §9), and the staging seed's sent-back and rejected walks decide at the stage the request is at. Decision 12 stands: lines carry description, quantity and unit price; the unit price may now be below zero.

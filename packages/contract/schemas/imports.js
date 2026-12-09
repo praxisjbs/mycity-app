@@ -251,6 +251,17 @@ const ImportValuesSet = z
   })
   .strict();
 
+/**
+ * PUT /imports/:id/choices: the person's answer on each row that asks (foundation.md §5, Choices on a
+ * row), by row number: "file" takes the file's row, "system" keeps what the hub holds. A row left out
+ * keeps its earlier choice; null clears one.
+ */
+const ImportChoices = z
+  .object({
+    choices: z.record(z.string().regex(/^\d{1,6}$/, "a row number"), z.enum(["file", "system"]).nullable()),
+  })
+  .strict();
+
 /** POST /imports/:id/preview and /commit. */
 const ImportRun = z
   .object({
@@ -283,9 +294,18 @@ const ImportRowRecord = z
     status: ImportRowStatus,
     problems: z.array(
       z
-        .object({ field: z.string().nullable(), message: z.string() })
+        .object({
+          field: z.string().nullable(),
+          message: z.string(),
+          /** The importer waits for the person's choice on this row (foundation.md §5, Choices on a row). */
+          choice: z.literal(true).optional(),
+          /** The two answers, "file" first: the expenses importer's Keep File and Keep Hub. */
+          choice_labels: z.object({ file: z.string(), system: z.string() }).strict().optional(),
+        })
         .strict(),
     ),
+    /** The person's choice on this row, once made: "file" or "system". */
+    choice: z.enum(["file", "system"]).nullable().optional(),
     action: ImportRowAction.nullable(),
     target_id: z.string().nullable(),
     diff: z.record(z.array(z.unknown())).nullable(),
@@ -373,6 +393,7 @@ const TABLES = {
     table: null,
     reason: "the sheet, header row and column choices that build import_batch.mapping",
   },
+  ImportChoices: { table: null, reason: "the person's choice on each row that asks, kept in import_batch.options jsonb" },
   ImportRun: {
     table: null,
     reason: "the two choices a preview or a commit takes, recorded on the batch",
@@ -418,6 +439,7 @@ module.exports = {
   ImportBatch,
   ImportCreate,
   ImportMappingSet,
+  ImportChoices,
   ImportRun,
   ImportResult,
   ImportRevertResult,

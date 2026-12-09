@@ -273,6 +273,24 @@ async function markPaid(actor, id, body) {
   return getRun(actor, id);
 }
 
+/**
+ * A paid run's month total, for Expenses to record as that month's salaries (guide §4.4;
+ * docs/guides/expenses.md §6.10): the net paid, how many people, the month and the day paid, and
+ * who pressed Mark Paid. Never a person's pay. Null for a run that is not paid.
+ */
+async function netPaidOf(db, runId) {
+  const paid = await repo.getRun(db, runId);
+  if (!paid || paid.status !== "paid") return null;
+  return {
+    payroll_run_id: paid.payroll_run_id,
+    number: paid.number,
+    period: paid.period,
+    paid_on: paid.paid_on,
+    net_total: paid.net_total,
+    headcount: paid.headcount,
+    paid_by: paid.paid_by,
+  };
+}
 
 /* ------------------------------------------------------------------ *
  * What the assistant reads and checks (payroll.ai.js, guide §9)
@@ -570,6 +588,7 @@ module.exports = {
   addAdjustment,
   removeAdjustment,
   markPaid,
+  netPaidOf,
   getSettings,
   changeSettings,
   removeSettingsChange,

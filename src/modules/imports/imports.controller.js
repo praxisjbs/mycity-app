@@ -46,6 +46,9 @@ module.exports = {
   setValues: async (req, res) =>
     ok(res, await service.setValues(id(req), body(req), withActor(req))),
 
+  setChoices: async (req, res) =>
+    ok(res, await service.setChoices(id(req), body(req), withActor(req))),
+
   preview: async (req, res) =>
     ok(res, await service.preview(id(req), body(req), withActor(req))),
 

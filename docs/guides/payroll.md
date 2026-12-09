@@ -472,6 +472,7 @@ transaction, and the owner writes (CLAUDE.md, "one write path").
 | `workflow` | The instance and its decision | `openInstance` in the Submit transaction; the engine's own decisions |
 | `documents` | The payslip PDF's render status | `documents.generate` for payslips, the batch and the statutory report |
 | `notifications` | Nothing | Through `defineNotification` only |
+| `expenses` | Nothing | Nothing directly: after Mark Paid, Expenses' outbox handler `expenses.payroll_paid` reads the month's net total through `payroll.service.netPaidOf(db, run_id)` (the run's `net_total`, `headcount`, `period` and `paid_on`, never a person's pay) and records it as that month's Salaries expense (`docs/guides/expenses.md` §6.10; JBS Praxis, 09/12/2026) |
 
 ---
 
@@ -1216,7 +1217,7 @@ the period, counts and statuses, never an amount (§6.13).
 | `payroll_run.submitted` | Submit commits | Audit; `payroll.run` opens in the same transaction; the engine tells the approver "Approval needed" |
 | `payroll_run.returned` | The approver sends back or rejects, or the opener withdraws | Items released in the same handler that copies the decision; the engine tells the submitter |
 | `payroll_run.approved` | The approval completes (`workflow.onCompleted("payroll.run", "payroll.apply_decision", ...)`) | Lock (§6.9 rule 3), audit, Home's card updates |
-| `payroll_run.paid` | Mark Paid | Audit; Home's card stops counting it |
+| `payroll_run.paid` | Mark Paid | Audit; Home's card stops counting it; Expenses records the month's net salaries (`expenses.payroll_paid`, `docs/guides/expenses.md` §6.10) |
 | `payslip.published` | Per person, in the lock | Notification "Your payslip is ready" to the person; the PDF is requested |
 | `payslip.emailed` | A payslip is marked emailed, by Email All or Email a Copy (`copy` says which) | Audit; the outbox handler `payslips.mail` queues the mail on `email-send` (job `payslip-ready-<event>`, so a handler run again queues it once) with the PDF attached |
 | `payroll_run.email_requested` | Email All Payslips committed (carries `resend`, the count queued and the database's clock at the press) | Audit; the outbox handler `payroll.email_payslips` |
@@ -2411,6 +2412,7 @@ Schemas are in `packages/contract/schemas/<module>.js`, each with a `TABLES` ent
 
 ## 14 · Change log
 
+- 09/12/2026 · JP · Each month's net pay becomes an expense (JBS Praxis, 09/12/2026; `expenses.md` §6.10): after Mark Paid, Expenses' handler reads the run's net total, headcount, period and paid day through the new read `payroll.service.netPaidOf` and records it under the reserved Salaries category (§4.4, §7). Payroll writes nothing new; no event carries an amount.
 - 25/11/2026 · JP · QA Low items BG-039 and BG-040 (audit F02e, F26c). §6.9 rule 8: a Computed run says "Records changed
   since Compute" with Compute Run beside it when a record it reads changed after `computed_at` (`PayrollRun.changed_since_compute`,
   `payroll.repo.changedSinceCompute`; a joiner hired after Compute among them); Submit still computes again. §10.1: Record

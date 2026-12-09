@@ -361,11 +361,13 @@ async function sourceGrid(client, batch) {
     throw new Error(
       `import ${batch.import_batch_id}: its source file record is gone`,
     );
+  const imp = importerOf(batch.importer_key);
   const book = await readSheets({
     buffer: await storage.get(doc.storage_key),
     filename: doc.original_name,
+    hidden: imp.readsHidden === true,
   });
-  return sheetsFor(importerOf(batch.importer_key), book.sheets).sheets;
+  return sheetsFor(imp, book.sheets).sheets;
 }
 
 function sheetOf(sheets, name) {
@@ -402,6 +404,7 @@ async function createBatch(client, { importer_key: key, file, actor, options = {
   const book = await readSheets({
     buffer: file && file.buffer,
     filename: file && file.originalname,
+    hidden: imp.readsHidden === true,
   });
   const { sheets, notes } = sheetsFor(imp, book.sheets);
   const doc = await vault.store(client, {
@@ -717,6 +720,39 @@ async function setValues(client, batchId, input, actor) {
   return rows[0];
 }
 
+/**
+ * Keep the person's answer on each row that asks for one (PUT /imports/:id/choices; foundation.md
+ * §5, Choices on a row): "file" or "system" by row number, null to clear one; a row left out keeps
+ * its earlier answer. Only rows the file has are taken. The batch goes back to `mapped`, so it is
+ * previewed again before it commits.
+ * @param {{choices: Record<string, "file"|"system"|null>}} input
+ */
+async function setChoices(client, batchId, input, actor) {
+  if (!inTransaction(client)) throw new Error("import.setChoices must run inside atomically()");
+  const batch = await loadBatch(client, batchId, { forUpdate: true });
+  if (!["mapped", "previewed"].includes(batch.status))
+    throw new AppError("IMPORT_CLOSED", `This import is already ${batch.status}`, 409);
+  const imp = importerOf(batch.importer_key);
+  await assertMay(client, actor, imp);
+  const rowCount = Number((batch.stats && batch.stats.rows) || 0);
+  const lastRow = rowCount + Number(batch.header_row || 0) + 1;
+  const kept = { ...((batch.options && batch.options.choices) || {}) };
+  for (const [row, choice] of Object.entries(input.choices || {})) {
+    const n = Number(row);
+    if (!Number.isInteger(n) || n < 1 || n > lastRow)
+      throw new AppError("IMPORT_CHOICES_INVALID", `The file has no row ${row}`, 422, { choices: [`No row ${row}`] });
+    if (choice === null) delete kept[String(n)];
+    else kept[String(n)] = choice;
+  }
+  const { rows } = await client.query(
+    `UPDATE import_batch SET options = COALESCE(options, '{}'::jsonb) || jsonb_build_object('choices', $2::jsonb),
+            status = 'mapped', previewed_at = NULL
+      WHERE import_batch_id = $1 RETURNING ${BATCH_COLUMNS}`,
+    [batchId, JSON.stringify(kept)],
+  );
+  return rows[0];
+}
+
 /* ------------------------------------------------------------------ *
  * Running: preview and commit share every line
  * ------------------------------------------------------------------ */
@@ -734,6 +770,9 @@ function columnOf(imp, key) {
  * column it is about ("Staff Number: Staff number 00012 belongs to ..."), never a field key.
  */
 function problemOf(err, imp) {
+  // An importer that waits for the person's answer on this row (Choices on a row).
+  if (err instanceof AppError && err.choice)
+    return [{ field: null, message: err.message, choice: true, choice_labels: err.choice }];
   if (err instanceof AppError) {
     const keys = err.fields ? Object.keys(err.fields) : [];
     const labels = imp ? fieldMap(imp) : new Map();
@@ -913,6 +952,8 @@ async function processRows(client, imp, rows, ctx) {
       continue;
     }
     row.target_id = String(res.out.id);
+    // The module may say which of the row's differences it wrote; the rest it left as they were.
+    if (res.out.diff && typeof res.out.diff === "object") row.diff = res.out.diff;
     // What the module saved without, or read differently, is a note on the row.
     if (Array.isArray(res.out.notes)) row.problems.push(...res.out.notes);
     // The module's service may answer that the row needed no write after all (it keeps
@@ -1129,6 +1170,11 @@ async function run(
       values,
       /** Map Values' choice for one value of a field the importer reads itself (a text field). */
       valueOf: (fieldKey, value) => targetOf(values, fieldKey, value),
+      /** The person's answer on a row that asked for one: "file", "system" or null (Choices on a row). */
+      choiceOf: (rowNumber) => {
+        const kept = (batch.options && batch.options.choices) || {};
+        return ["file", "system"].includes(kept[String(rowNumber)]) ? kept[String(rowNumber)] : null;
+      },
       create_missing: Object.fromEntries(
         Object.entries(createMissing || {}).map(([k, v]) => [
           k,
@@ -1228,7 +1274,9 @@ const commit = (batchId, opts) => run(batchId, { ...opts, commit: true });
 function rowsOf(client, batchId, query = {}) {
   return pageQuery(
     client,
-    `SELECT import_row_id, row_number, raw, "values", status, problems, action, target_id, diff, ${TOTAL_COL}
+    `SELECT import_row_id, row_number, raw, "values", status, problems, action, target_id, diff,
+            (SELECT b.options -> 'choices' ->> import_row.row_number::text FROM import_batch b
+              WHERE b.import_batch_id = import_row.import_batch_id) AS choice, ${TOTAL_COL}
        FROM import_row
       WHERE import_batch_id = $1
         AND ($2::text IS NULL OR status = $2
@@ -1329,6 +1377,7 @@ module.exports = {
   setMapping,
   valuesOf,
   setValues,
+  setChoices,
   targetOf,
   piecesOf,
   preview,

@@ -20,6 +20,10 @@
  *   GET   /:id/history             `expenses` view, as GET /:id: the request's history, 25 a page
  *   POST  /:id/duplicate-check     `expenses` view, within scope or named on its stage: Check
  *                                  Duplicate (Default), read on the modal; nothing is kept
+ *   POST  /workbook                `expenses` export and `expenses.finance`: Download Workbook, the
+ *                                  branded workbook of every expense, made by the worker (§6.9)
+ *   POST  /workbook/category-suggestions  `expenses` create and `expenses.finance`: Suggest
+ *                                  Categories (Fast) on the workbook import's Map Values
  *
  * A request is approved, sent back or rejected in its approval (/workflow/instances/:id/approve,
  * request_changes, reject), never here: whoever the stage names decides, with `expenses` approve.
@@ -76,6 +80,15 @@ route(router, "post", "/mine/:id/cancel",
   { params: c.common.IdParams, body: x.ExpenseCancel, response: x.ExpenseRequest,
     summary: "Cancel a request of mine before Operations & People approve it" },
   requirePermission("expenses", "edit"), controller.cancel);
+
+route(router, "post", "/workbook",
+  { body: c.common.EmptyBody, response: c.documents.ExportFile, summary: "Download the expenses workbook" },
+  requirePermission("expenses", "export"), requireCapability("expenses.finance"), controller.requestWorkbook);
+
+route(router, "post", "/workbook/category-suggestions",
+  { body: x.ExpenseWorkbookCategoryHint, response: x.ExpenseWorkbookCategorySuggestions,
+    summary: "Suggest categories for the workbook's descriptions" },
+  requirePermission("expenses", "create"), requireCapability("expenses.finance"), controller.suggestWorkbookCategories);
 
 route(router, "get", "/",
   { query: x.ExpenseListQuery, response: x.ExpensePage, summary: "Expense requests" },

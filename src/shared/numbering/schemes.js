@@ -233,6 +233,13 @@ const SCHEMES = Object.freeze({
     reset: "yearly",
     include_period: true,
   }, // M8 a department's budget for a year, "BUD-2027-0001" (seeded in 8099)
+  expense_workbook: {
+    prefix: "W",
+    padding: 4,
+    separator: "",
+    reset: "never",
+    include_period: false,
+  }, // M8 an expenses workbook download, "W0012", the prefix of its new rows' references (seeded in 8102)
   sop: {
     prefix: "SOP",
     padding: 4,

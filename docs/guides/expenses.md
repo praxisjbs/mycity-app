@@ -10,7 +10,7 @@
 | Capabilities | `expenses.finance` (group approved requests into requisitions, record disbursements, set budgets, manage categories) |
 | Screens (PROGRESS.md rows) | #56 (in ESS), #57, #58, #59, #60, #61, #106 Projects |
 | Status | Agreed |
-| Last changed | 25/11/2026 |
+| Last changed | 09/12/2026 |
 
 Agreed by AJ on 04/11/2026 from the Modules Review meeting of the same day (TB handed every M8
 decision to AJ). The decisions and the build plan are in `docs/handoff/m8-expenses.md`; where this
@@ -25,7 +25,10 @@ line, and it is paid by bank transfer once the line manager, Operations & People
 agreed. Operations & People collect approved requests into a requisition for the CEO, record each
 transfer with its bank reference, and keep each department's budget for the year. It replaces the
 daily expenditure sheet MyCity keeps today (`MyCityApp Expenditure Sheet`, tabs 2025, 2026 and
-Projects).
+Projects), and takes it in: the sheet's past spend is imported, and the **expenses workbook** stays a
+second, quicker way to record many paid expenses at once, at any time (§6.9; JBS Praxis,
+09/12/2026). Each month's salaries are an expense too, their net total recorded when Payroll marks
+the month paid (§6.10).
 
 ## 2 · Screens affected
 
@@ -34,7 +37,8 @@ Projects).
 | ESS · My Requests (`my-requests`, #56) | staff app, ESS | every employee, own requests | KPI cards In Flight, Disbursed This Year, Average Turnaround, Rejected; the requests list; a request's detail in a modal | New Request, Save Draft, Send Request, Edit and Send Again a sent-back request, Cancel Request |
 | Expenses · Requisitions (`requisitions`, #58) | staff app | `expenses.finance` holders and the CEO | approved requests not yet in a requisition; the requisitions and their status | tick requests and Create Requisition; open a request and Withdraw it; the CEO opens one, removes a request, approves or rejects it; New Request (their own), for anyone with `expenses` create, even where the list is not open to them |
 | Expenses · Approvals (`approvals`, #57) | staff app | anyone a request's approval waits on (line managers, Operations & People) | requests waiting on the reader, with the invoice and the chain | Approve, Send Back, Reject; New Request (their own) |
-| Expenses · Disbursements (`disbursements`, #59) | staff app | `expenses.finance` holders and the CEO; the tab is hidden from everyone else, Management included (QA audit BG-019) | requests the CEO authorised, waiting to be paid; paid ones with their bank reference | open a waiting request, then Record Disbursement or Withdraw; Add Reference on one saved without it |
+| Expenses · Disbursements (`disbursements`, #59) | staff app | `expenses.finance` holders and the CEO; the tab is hidden from everyone else, Management included (QA audit BG-019) | requests the CEO authorised, waiting to be paid; paid ones with their bank reference | open a waiting request, then Record Disbursement or Withdraw; Add Reference on one saved without it; **Download Workbook** and **Import Workbook** (§6.9) |
+| Settings · Imports, importer Expenses Workbook (`expense_workbook`) | staff app | `expenses` create with `expenses.finance` | the workbook's rows mapped, cleaned and previewed: new, already in the hub, changed, possible duplicates | map values, Suggest Categories, choose Keep File or Keep Hub on each changed or duplicate row, commit, revert (§6.9) |
 | Expenses · Projects (`projects`, #106) | staff app | `expenses` view, all scope | each project's budget, committed, spent and remaining, and the requests under it | New Request with the project filled; Set Budget (with `expenses.finance`); open a request (Withdraw with `expenses.finance`) |
 | Expenses · Budgets (`budgets`, #60) | staff app | `expenses` view; a head sees their own department | each department's budget for the year by category: allocated, committed, spent, remaining | New Budget, Edit Budget (with `expenses.finance`); Budget History |
 | Expenses · Categories (`categories`, #61) | staff app | `expenses` view | the categories, their type, this month's spend | New Category, Edit Category, Deactivate; Add Suggested Categories while there are none |
@@ -101,6 +105,11 @@ Projects).
 | `budget_line` | `budget_id`, `expense_category_id`, `amount`, `committed_amount`, `spent_amount` | 8000. A department's allocation by category. Committed and spent are recounted from the requests (§6.6) |
 | `project` | `budget_amount` | M2's table (2000), widened by 8010: a project's optional budget |
 | `requisition_line`, `expense_transaction` | | 8000, not used by M8. Dropped one release after M8 ships, if still unused |
+| `expense_request` (8050) | `source` (`hub`, `workbook`, `payroll`), `workbook_ref` (W0012-001, unique), `source_key` (unique: a workbook row's fingerprint, or `payroll:<run>`), `original_text` (the workbook's description as typed), `payment_method` (`bank_transfer`, `cash`, `card`, `other`), `note` | 8050. A request recorded from the workbook or from Payroll is `disbursed` from the start, dated the day it was paid (§6.9, §6.10) |
+| `expense_category` (8050) | `reserved` (`salaries`, unique) | 8050. A category the code needs and makes itself the first time (Salaries, §6.10); never offered on New Request |
+
+The workbook's downloads are numbered `expense_workbook` (W0001, `seeds/reference/8102_seed_expense_workbook.sql`):
+each download's number is the prefix of the references its new rows take.
 
 Schema migration file(s): `migrations/8000_expenses.sql` (merged), `migrations/8010_expenses_chain.sql`,
 `migrations/8030_expense_line_discount.sql` (a line's unit price and amount may be negative, §6.1 rule 1; the quantity stays above zero),
@@ -121,7 +130,7 @@ Implementation Team's own accounts.
 
 | Method and path | Contract | Permission · scope | Paged | Notes |
 |---|---|---|---|---|
-| `GET /api/v1/expenses/mine` | `ExpenseListQuery` → `ExpensePage` | self | yes, 25 | ESS · My Requests |
+| `GET /api/v1/expenses/mine` | `ExpenseListQuery` → `ExpensePage` | self | yes, 25 | ESS · My Requests: requests raised in the hub only, never what the person imported (§6.9 rule 6) |
 | `GET /api/v1/expenses/mine/summary` | → `ExpenseMineSummary` | self | no | the four KPI cards |
 | `GET /api/v1/expenses/banks` | `ExpenseBankListQuery` → `ExpenseBankPage` | `expenses` create | yes, 25 | the Bank field's suggestions: the common banks, then every bank a request names, most used first; `q` narrows (§6.1 rule 7) |
 | `GET /api/v1/expenses/mine/budget-check` | `ExpenseBudgetCheckQuery` → `ExpenseBudgetCheck` | `expenses` create · the caller's own form | no | New Request's Budget Left, Department Left and Over Budget before it is sent (§6.6 rule 3): the category, the department (the caller's own when blank) and the total so far; a read, nothing kept, never a refusal |
@@ -129,7 +138,7 @@ Implementation Team's own accounts.
 | `PATCH /api/v1/expenses/mine/:id` | `ExpenseUpdate` → `ExpenseRequest` | `expenses` edit · own | | draft or sent back only |
 | `POST /api/v1/expenses/mine/:id/submit` | `ExpenseSubmit` → `ExpenseRequest` | `expenses` create · own | | Send Request, Send Again; 409 `EXPENSE_POSSIBLE_DUPLICATE` naming the earlier requests (`fields.confirm_duplicate`) until `confirm_duplicate: true`, Send Anyway (§6.8 rule 2) |
 | `POST /api/v1/expenses/mine/:id/cancel` | `ExpenseCancel` → `ExpenseRequest` | `expenses` edit · own | | until Operations & People approve |
-| `GET /api/v1/expenses` | `ExpenseListQuery` → `ExpensePage` | `expenses` view · all/team/own | yes, 25 | filters `status`, `category_id`, `project_id`, `department_id`, `payee_type`, `q`; `disbursed_from` (paid on or after a Lagos day) and `approved_by_me_from` (approved by the reader on or after a day), for the KPI cards (audit F21) |
+| `GET /api/v1/expenses` | `ExpenseListQuery` → `ExpensePage` | `expenses` view · all/team/own | yes, 25 | filters `status`, `category_id`, `project_id`, `department_id`, `payee_type`, `q`; `disbursed_from` (paid on or after a Lagos day) and `approved_by_me_from` (approved by the reader on or after a day), for the KPI cards (audit F21); `recorded` (true: what the workbook or Payroll recorded, Disbursements' Recorded list) |
 | `GET /api/v1/expenses/:id/history` | `PageQuery` → `ExpenseHistoryPage` | as `GET /:id` | yes, 25 | the modal's history: the request's own events, its approval's, and its requisition's and disbursement's that name it (audit F3) |
 | `GET /api/v1/expenses/:id` | → `ExpenseRequest` | `expenses` view, or named on its approval | | lines, chain, history, budget check; `possible_duplicates` only those the reader may open, `possible_duplicates_hidden` the rest, `duplicate_confirmed_at` (§6.8); `account_name_differs` (§6.1 rule 8) |
 | `GET /api/v1/expenses/approvals` | `ExpenseListQuery` → `ExpensePage` | `expenses` approve | yes, 25 | waiting on the reader |
@@ -154,6 +163,9 @@ Implementation Team's own accounts.
 | `GET /api/v1/expense-categories` | `ExpenseCategoryListQuery` → `ExpenseCategoryPage` | `expenses` view | yes, 25 | the pickers read it 25 at a time (F32) |
 | `POST /api/v1/expense-categories`, `PATCH /:id` | `ExpenseCategoryCreate`, `ExpenseCategoryUpdate` → `ExpenseCategory` | `expenses` create, edit, `expenses.finance` | | |
 | `POST /api/v1/expense-categories/suggested` | `EmptyBody` → `ExpenseCategoryPage` | `expenses` create, `expenses.finance` | | only while there are none |
+| `POST /api/v1/expenses/workbook` | `EmptyBody` → `ExportFile` | `expenses` export, `expenses.finance` | | Download Workbook: answered 202 pending; the worker builds it (§6.9 rule 1) and the screen downloads it through `GET /exports/:id` |
+| `POST /api/v1/expenses/workbook/category-suggestions` | `ExpenseWorkbookCategoryHint` → `ExpenseWorkbookCategorySuggestions` | `expenses` create, `expenses.finance` | | Suggest Categories on the import's Map Values: up to 25 descriptions in, a category (or none) for each; nothing kept (§6.9 rule 5) |
+| `PUT /api/v1/imports/:id/choices` | `ImportChoices` → `ImportBatch` | as the importer | | foundation (§5 Map Values' sibling): Keep File or Keep Hub for each row that asks (§6.9 rule 7); the batch goes back to be previewed |
 
 Approve, Send Back and Reject are the approval's own routes (`/workflow/instances/:id/approve`,
 `request-changes`, `reject`), as every flow in the hub: whoever the stage names decides, with
@@ -329,7 +341,111 @@ its amount, and the CEO decides the requisition as a whole.
    Accommodation and Meals, Prizes and Giveaways, Data Airtime and Subscriptions, Legal and
    Professional Services, Office and Admin (operating), Equipment (capital). They come from
    MyCity's expenditure sheet and the demo; the list is one constant in
-   `src/modules/expense_categories/`. Salaries are not a category (payroll, M6).
+   `src/modules/expense_categories/`.
+4. **Salaries is a reserved category** (JBS Praxis, 09/12/2026, replacing "Salaries are not a
+   category"): the code makes it the first time it is needed (`reserved = 'salaries'`, type
+   operating), as Payroll records a month or the workbook brings a salary row (§6.10). It shows on
+   Expenses · Categories and in budgets, so a department can budget its salaries, and is never
+   offered on New Request (`ExpenseCategoryListQuery` `requestable`; sending one is refused
+   `CATEGORY_UNAVAILABLE`). It cannot be renamed or deactivated.
+
+### 6.9 The expenses workbook
+
+A second, quicker way to record many paid expenses at once, open at any time, beside New Request
+(JBS Praxis, 09/12/2026). It brings in MyCity's past spend and keeps working after.
+
+1. **Download Workbook** (Expenses · Disbursements, `expenses.finance`) builds the branded workbook
+   with **every expense already in the hub** (`expense_request` sent and not cancelled or rejected,
+   requests raised in the hub, earlier imports and each month's salaries), newest first, read 25 a
+   page in the worker, one row a request. Sheet **Expenses**, row 1 its header, then the rows:
+   **Ref**, **Date Paid**, **Paid To**, **Payee Type**, **Department**, **Category**,
+   **Description**, **Amount**, **Payment Method**, **Project**, **Notes**. A request raised in the
+   hub reads its EXP number under Ref, a workbook row its own reference. A request with several
+   lines is one row with its total, its lines listed in Description.
+2. **The workbook is locked so importing never guesses.** The header and the rows from the hub are
+   locked (the sheet protected without a password, as the import template is); column names and
+   positions cannot move. Below them, blank rows to fill: Date Paid a date, Amount a number above
+   zero, Payee Type, Department, Category, Payment Method and Project dropdowns from a Reference
+   sheet. Each new row takes its **Ref** by itself as it is filled, the download's number and the
+   row's place under it (`W0012-001`, `W0012-002`): two people's downloads never share a reference.
+   The hub gives a row its EXP number when it is imported and keeps both, so the next download shows
+   EXP-0457 under Ref with W0012-001 in Notes.
+3. **Import Workbook** opens Settings · Imports on the Expenses Workbook importer
+   (`expenses.import.js`, `expenses` create with `expenses.finance`). It reads the workbook as
+   downloaded, and MyCity's own expenditure sheet as it is kept today, so nobody retypes the old
+   sheet into the new one: every tab is read, hidden ones too (2025 is hidden), its title and total
+   rows ("Total to date") skipped; a tab with no header row (Sheet4) takes the columns of the tab
+   before it. The **Projects** tab only tags: a line there that matches a dated row (same day, payee
+   and amount) gives that row its project, and is never imported itself, so nothing is counted
+   twice; the notes on Map say how many lines matched and how many did not
+   (`expenses.import.js` `extract`, `projectLines`). Each row carries two fields the person does not
+   map: **Row Key**, its fingerprint (rule 6), and **Checks**, what the preview should say about it
+   (a date read swapped, a same-day twin).
+4. **Dates are read day-first and repaired** (`expenses.clean.js` `repairDates`). The old sheet holds
+   real date cells Google Sheets read month-first ("04/12/25" kept as 12 April): a date cell whose
+   day is 12 or less and which sits out of order between its neighbours, where its day and month
+   swapped would fit, is read swapped, and the row says so ("Read as 4 December 2025"). A typed date
+   is day-first; one that cannot be read is the row's error, never a guess.
+5. **Names are cleaned, and the original kept** (`expenses.clean.js`):
+   - **Description** becomes the request's purpose in one pattern, *What · Where or event*:
+     spaces and capitals tidied (sentence case for a cell in capitals), common misspellings fixed
+     (launcj, feruary, recieved, diapatch, caprenter, payement), and a leading phrase read
+     ("Logistics to MTN Office- Day 1" is "Transport · MTN Office, day 1"; "Dispatch of handfans" is
+     "Dispatch · Handfans"). The cell as typed is kept on the record (`original_text`). A cell
+     listing several items in one payment is **one request, its items listed** on its one line, its
+     purpose the first item and how many more ("Dispatch · Handfans and 9 more").
+   - **Paid To** loses figures typed into it ("Ebuka- 20,000" is "Ebuka") and capitals ("ADANNA
+     HANATU ADAKA" is "Adanna Hanatu Adaka").
+   - **Category**: a template row names one; an old row's category is read from its description by
+     keyword rules into the twelve suggested categories and Salaries (logistics, ride, uber,
+     transport → Travel and Transport; handfans, t-shirt, jotter, printing, branding → Branded Items
+     and Printing; DTT, activation → Events and Activations; and so on, one table in
+     `expenses.clean.js`). What the rules cannot place is listed on Map Values, where **Suggest
+     Categories** asks the model (Fast) for each, from the description alone, and the person
+     confirms or changes every one before anything is saved.
+   - **Payee Type** reads the old sheet's Category column (Staff, Vendor, DTT, Creator,
+     Partnership; Map Values for the rest). A row with none is Staff when Paid To is an employee's
+     name, else Vendor. **Department** is mapped once on Map Values (Marketing/
+     Sales and Marketing to one department, N/A to none) and remembered with the mapping, so the
+     next file maps itself.
+6. **Nothing is entered twice.** A row is matched, in order, by its Ref (an EXP number, else a
+   workbook reference), then by its fingerprint: its date, payee and description, tidied, and how
+   many times the same three came earlier in the file (`source_key`). A row already in the hub with
+   the same amount is **counted and left alone** (unchanged). A new row is recorded through
+   `expenses.service.recordPaidIn`: `disbursed`, dated the day paid, the importer its requester, its
+   budget line found and recounted as a payment's is (§6.6). It is recorded, not requested: it is not
+   in the importer's My Requests or its cards, and never a possible duplicate of a request (§6.8);
+   Disbursements lists it under **Recorded**. Inside one file, rows with the same
+   date, payee and amount are flagged on the preview ("Same date, payee and amount as row 14") and
+   still imported unless the person deletes one: three people paid ₦35,000 each on one day is real.
+7. **A changed amount, or a likely duplicate, waits for the person.** A row whose match in the hub
+   holds another amount is refused until the person picks, on that row, **Keep File** (the hub's
+   record takes the file's amount and is recounted) or **Keep Hub** (the row is left alone). A new
+   row the same as a request raised in the hub (same payee, same amount, paid within 30 days of its
+   sending, not cancelled or rejected) is held the same way: Keep File imports it, Keep Hub leaves
+   it out. A request raised in the hub, or recorded by Payroll, never changes from a file: its
+   changed row is refused "Change it on the hub". The choices are kept on the batch
+   (`PUT /imports/:id/choices`); the batch is previewed again before it commits.
+8. **Revert** archives what an import recorded (cancelled, recounted, its Ref and fingerprint let
+   go, so the same file can be imported again) and puts a Keep File amount back. As for every
+   importer, a row that changed after the import (a later import's Keep File included) blocks it.
+
+### 6.10 Salaries
+
+1. **Each month's salaries are an expense** (JBS Praxis, 09/12/2026). When Payroll marks a run paid
+   (`payroll_run.paid`), the outbox handler `expenses.payroll_paid` records the month's **net
+   paid** as one request (`expenses.service.recordSalariesFromRun`): category Salaries, purpose
+   "Salaries · March 2026", one line "Net pay, 34 people", payee Staff payroll, `source` payroll,
+   `source_key` `payroll:<run>` (a handler run twice records it once), dated the day the run was
+   paid, its requester whoever pressed Mark Paid (a person with no employee record is noted in the
+   audit and nothing is recorded). No department: the month is the company's.
+2. **Only the month's total**, which Payroll reads out (`payroll.service.netPaidOf`); never a
+   person's pay. Payroll's privacy rule (payroll.md §6.13) holds: no event carries the amount.
+3. **Never counted twice.** The month is the month paid. A month the workbook already brought
+   salary rows for is not recorded again by Payroll (the handler notes it in the audit); a workbook
+   salary row paid in a month Payroll already recorded is counted and left alone ("Already recorded
+   by Payroll as EXP-0460"). Payroll's handler holds a lock on its run, so two deliveries record
+   one request.
 
 ### 6.8 Possible duplicates
 
@@ -337,7 +453,8 @@ its amount, and the CEO decides the requisition as a whole.
    it **by the same requester or to the same account number, for the same amount, and is not
    cancelled or rejected** (QA audit BG-020, JBS Praxis 25/11/2026: tightened from the same payee
    name or account in any status; a request sent again after a rejection is no longer flagged, and
-   every sent request carries an account number, so the name match added nothing):
+   every sent request carries an account number, so the name match added nothing; only requests
+   raised in the hub, never what the workbook or Payroll recorded, JBS Praxis 09/12/2026):
    `possible_duplicates` on the request, at most five, the newest first (`expenses.repo`
    `DUPLICATE_MATCH`, one rule for the modal, Send Request and Praxis AI's invoice note). The flag
    is the database's, so every approver sees it without a model. **A duplicate is named only to a
@@ -385,6 +502,10 @@ its amount, and the CEO decides the requisition as a whole.
 | `project.budget_set` | Set Budget on Expenses · Projects | audit only (the projects module's event) |
 | `expense_category.created`, `.updated`, `.suggested` | Categories | audit only |
 | `budget-threshold` scheduler | daily, 07:00 Lagos | §6.6 rule 7 |
+| `expense_request.recorded` | a paid expense recorded from the workbook or by Payroll (§6.9, §6.10) | audit only; its payload says `source`, never tells anyone |
+| `expense_request.amount_changed`, `expense_request.archived` | Keep File on a changed row; an import reverted | audit only |
+| `expense_workbook.requested` | Download Workbook | the outbox handler `expenses.build_workbook` builds the file the request reserved, in the asker's scope |
+| `payroll_run.paid` (Payroll's) | Mark Paid | the outbox handler `expenses.payroll_paid` records the month's net salaries (§6.10) |
 
 ## 8 · Permissions and visibility by role
 
@@ -462,6 +583,10 @@ requester always sees theirs.
   - **Suggest Category** (`expense-category-suggest`, Default): one offered category from the
     purpose and the lines typed so far, matched by name.
   - **Check Duplicate** (`expense-duplicate-check`, Default, `expenses.duplicates.js`): §6.8.
+  - **Suggest Categories** on the workbook import (`expense-workbook-categorise`, **Fast**, chosen by
+    JBS Praxis on 09/12/2026, `expenses.workbook-ai.js`): up to 25 descriptions the keyword rules
+    could not place, a category among those offered (or none) for each, from the description alone;
+    no payee, amount or bank detail is sent. Filled into Map Values for the person to confirm.
   No personal data goes to DeepSeek: each is registered `personal_data: true`.
 - **AI routes**: "raise an expense" to ESS · My Requests with New Request open; "set a budget" to
   Expenses · Budgets.
@@ -523,7 +648,8 @@ their list in a modal (the ESS rule); Average Turnaround and Rejected open nothi
 | ESS · My Requests | KPI cards In Flight, Disbursed This Year, Average Turnaround, Rejected; the list (Reference, Purpose, Amount, Submitted, Stage); New Request. The modal: lines, total, payee, invoice, the chain with who it waits on, history; Edit, Send Again, Cancel Request (it asks first; after approval the request shows Withdraw to an `expenses.finance` holder instead). Disbursed This Year lists this year's paid requests (`disbursed_from`). Switching Payee off Staff clears Use My Company Account. Category opens a popover (Pick Category) with a Category Type filter (All, Operating, Capital) and a search over the categories, 25 a page; Bank suggests banks as typed and offers Add for one it does not know; Payee Name and Account Name show a person's name as their example, never the reader's own. Unit Price takes a minus for a line that takes money off (a discount, an amount already paid), shown red with (less). The modal's lines are two columns, Item (its quantity and the price of each under it) and Amount, so an invoice's long descriptions read in the modal. Read Invoice fills each price as a person types it ("-100,000") and names the category it picked. Edit Request shows a request's lines the same way ("1", "85,000"). A Send Back no longer tells its approvers "The requester withdrew this" (`engine.cancel` `sentBack`, expenses, agreements and payroll). The form: the lines (Item, Quantity, Unit Price, a minus taken for a discount, the Amount of each and the Total under them, Add Line), Read Invoice once an invoice is attached (the payee, the bank and the lines), Suggest Category in its footer, each filling the form for the person to check, Read Invoice's toast naming the amount the invoice asks for when the lines add up to another; Send Request on a possible duplicate asks Possible Duplicate ("Same amount as EXP-0004, sent within 30 days."; Send Anyway, Go Back), and so does the modal's Send Request (§6.8 rule 2); an Account Number of one digit repeated reads "Not a real number"; once a category is picked, Budget Left (the category line's, or No budget line) and Department Left under the lines, and the Over Budget pill once the total passes the line, a warning beside Send Request, never a block (§6.6 rule 3); nothing is saved until they press Edit Budget and Set Budget show their amounts as typed too; a budget opens in the wide dialog, so its five columns fit; a requisition's Remove column has no label, so a phone card reads Remove once. | help on Use My Company Account: "Pays the bank account on your profile." Help on Stage: "Who the request is waiting on now." Help on Budget Left: "What the department has left for this category this year." Help on Over Budget, as on Approvals | the approval routing and the budget recount: §3, §6 here, the manual |
 | Expenses · Requisitions | New Request (secondary beside Create Requisition; alone, primary, above Not Open to You for a reader without `expenses.finance`); Approved Requests (tick boxes, Create Requisition), each opening its request in the modal with Withdraw (a reason, after a confirm); Requisitions (Reference, Requests, Total, Submitted, Status). The modal: its requests, each opening, Remove, Approve, Reject (the CEO) | help on Requisitions: "Approved requests grouped for the CEO." | why requests are batched: MILESTONES §13, the manual |
 | Expenses · Approvals | New Request; KPI cards With You, Total Value, Oldest, Approved This Month (opens the requests the reader approved since the 1st, `approved_by_me_from`); the list; the modal with lines, invoice (opens as a PDF), budget remaining (the line's, and the department's beside it), an Over Budget pill, a Possible Duplicate pill with Check Duplicate and, when its requester pressed Send Anyway, "Sent despite a possible duplicate" (§6.8 rule 2); a Name Differs pill when the account name does not hold the payee's (§6.1 rule 8); Approve, Send Back, Reject | help on Over Budget: "More than the department has left for this category this year." Help on Possible Duplicate: "Same amount within 30 days, from the same requester or to the same account." Help on Name Differs: "The account name does not include the payee's name." | the chain's configuration: Settings · Approvals, this guide |
-| Expenses · Disbursements | KPI cards Waiting to Pay and Reference Missing, each opening its list; Waiting to Pay, a request opening in the modal with Record Disbursement and Withdraw; Paid; Record Disbursement (Bank Reference, Receipt, Paid On), No on Save Without Reference? back on Bank Reference; a Reference Missing pill and Add Reference; a paid one's Receipt row with Open Receipt when one was uploaded (TB, 11/11/2026). No chart (decision 7) | help on Bank Reference: "The bank's transaction ID for this transfer." | audit-anchor reasoning: §6.5 here |
+| Expenses · Disbursements | KPI cards Waiting to Pay and Reference Missing, each opening its list; Waiting to Pay, a request opening in the modal with Record Disbursement and Withdraw; Paid; Record Disbursement (Bank Reference, Receipt, Paid On), No on Save Without Reference? back on Bank Reference; a Reference Missing pill and Add Reference; a paid one's Receipt row with Open Receipt when one was uploaded (TB, 11/11/2026). No chart (decision 7). **Download Workbook** and **Import Workbook** in the header (`expenses.finance`); **Recorded** (Reference, Purpose, Paid On, Amount, From Workbook or From Payroll), what the workbook or Payroll recorded, each opening in the modal, which reads **From Workbook** or **From Payroll** with Paid On and no chain | help on Bank Reference: "The bank's transaction ID for this transfer." Help on Download Workbook: "Every expense so far, with rows to add more." | audit-anchor reasoning: §6.5 here; how the workbook is matched: §6.9 |
+| Settings · Imports, Expenses Workbook | the import wizard as every importer has it; on Map Values, **Suggest Categories** beside Category; on the preview, a row that asks shows **Keep File** and **Keep Hub** | the row's reason (Amount changed, Possible duplicate) behind its Details | §6.9 here |
 | Expenses · Projects | projects with Budget, Committed, Spent, Remaining, to `expenses` view at scope all (a refused read is Not Open to You); a project's requests in its modal, each opening; New Request (the project filled), Set Budget (`expenses.finance`), Remove Budget after a confirm | help on Committed: "Approved but not yet paid." | how spend is counted: §6.6 |
 | Expenses · Budgets | Year picker; departments with Allocated, Committed, Spent, Remaining; a budget's lines by category; New Budget, Edit Budget, Budget History | help on Remaining: "Allocated less committed and spent." | the 90% warning rule: §6.6 |
 | Expenses · Categories | the list (Category, Type, This Month, Requests); New Category, Edit Category, Deactivate (after a confirm); Add Suggested Categories while empty | help on Type: "Capital is equipment kept for years." | A26 and where the defaults came from: §6.7, the handoff |
@@ -566,6 +692,15 @@ their list in a modal (the ESS rule); Average Turnaround and Rejected open nothi
 - **Empty states**: no requests yet, no budget for the year (New Budget), no categories (Add
   Suggested Categories).
 - **A huge list**: 25 a page everywhere, the CEO's requisition detail too.
+- **A workbook row inserted above rows not yet imported** changes their Ref (it counts the row's
+  place). They are matched by fingerprint as well, so nothing is entered twice; a row already
+  imported keeps its stored reference in every later download.
+- **The old sheet's totals do not add up** (its 2025 tab's TOTAL TO DATE misses rows): totals and
+  formulas are never read; every row is.
+- **A Projects block with no date**: its rows need Date Paid; each is the row's error until the
+  person adds one, or commits the valid rows only.
+- **Salaries paid twice in a month** (June 2026's three rows): each row is its own payment; the
+  month counts as recorded once one is in (§6.10 rule 3).
 
 ## 12 · Donor code
 
@@ -582,6 +717,8 @@ their list in a modal (the ESS rule); Average Turnaround and Rejected open nothi
 None.
 
 ## 14 · Change log
+
+- 09/12/2026 · JP · From JBS Praxis's decisions of 09/12/2026 (handoff decisions 18 to 23, replacing decision 11): MyCity's expenditure sheet is imported and the expenses workbook stays a second way in, at any time (§1, §2, §6.9): Download Workbook gives every expense in the hub in a locked, branded workbook whose new rows number themselves; Import Workbook reads it and the old sheet, repairs swapped dates, cleans descriptions, payees and categories (keyword rules, then Suggest Categories on Fast), and enters nothing twice (Ref, then fingerprint; a changed amount or a likely duplicate waits for Keep File or Keep Hub). Salaries is a reserved category and each month's net pay is recorded when Payroll marks the month paid (§6.7 rule 4, §6.10). Migration 8050, seed 8102 (§4), three routes (§5), four events (§7), the AI feature (§9), the screens' lines (§10.1, built in Appendix A PR 2), edge cases (§11).
 
 - 07/12/2026 · JP · Read Invoice and the disbursement receipt's reading treat a file the vault refused (`foundation.md` §11) as unreadable, as they do an infected one. No screen changed.
 - 25/11/2026 · JP · QA audit BG-018, BG-019, BG-020 (JBS Praxis's decisions of 25/11/2026). An account number of one digit repeated is refused and the modal shows Name Differs when the account name does not hold the payee's name (§6.1 rule 8, `account_name_differs`). Expenses · Disbursements is hidden from readers without `expenses.finance` (§2; `app/src/shell/access.ts` and `src/shared/search/screens.js` together). Possible duplicates are the same requester or the same account, the same amount, within 30 days, not cancelled or rejected; Send Request is refused 409 `EXPENSE_POSSIBLE_DUPLICATE` naming the earlier requests until Send Anyway (`confirm_duplicate` on `ExpenseCreate`, the new `ExpenseSubmit` and the cards), kept as `duplicate_confirmed_at` (migration 8040) and shown to the approvers (§3, §4, §5, §6.8 rules 1 and 2, §7, §10.1, §11). `expenses.test.js` (integration and unit), `expenses-ai.test.js`, `budgets.test.js`, `screens.test.js`, `Expenses.test.tsx`.
@@ -619,3 +756,13 @@ None.
 - 05/11/2026 · AJ · DTT confirmed as Dedicated Task Team: the payee type reads Dedicated Task Team (DTT); its code stays `task_team`. Taken off §13.
 - 04/11/2026 · AJ · PR 2 built §4's tables (8010, 8100) and §5's contract shapes. Decided on the way: NGN only is held by the contract and the service, not a CHECK (Home's sums leave other currencies out); `expenses.finance` goes to the Implementation Team too, which holds every capability.
 - 04/11/2026 · AJ · Written from the Modules Review of 04/11/2026: no thresholds, the reference warned not required, line items, payees with Use My Company Account, requisitions kept as Operations & People's batch, department and project budgets, My Requests in ESS, the modal, the twelve suggested categories, nothing imported from the expenditure sheet.
+
+## Appendix A · Build plan: the expenses workbook and salaries (09/12/2026)
+
+Planned and built in one chat at JBS Praxis's request (two PRs, the second started as soon as the
+first merged), on the session's branch. Decisions: `docs/handoff/m8-expenses.md` decisions 18 to 23.
+
+| PR | Scope | Size | Depends on |
+|---|---|---|---|
+| 1 | Docs (this guide §1 to §11, the handoff, MILESTONES §13, payroll.md §4.4 and §7, foundation.md's import choices); migration 8050 and seed 8102; contract (`expenses.js`, `expense_categories.js`, `imports.js`); the engine's per-row choices (`PUT /imports/:id/choices`); `expenses.clean.js`, `expenses.import.js`, `expenses.workbook.js`, `expenses.workbook-ai.js`, the Salaries category and `recordPaidIn`/`recordSalariesFromRun`; `payroll.service.netPaidOf` and the `expenses.payroll_paid` handler; unit and integration tests | large, backend | nothing |
+| 2 | Screens: Download Workbook and Import Workbook on Expenses · Disbursements, From Workbook and From Payroll in the modal, Suggest Categories on Map Values, Keep File and Keep Hub on the preview, New Request's category picker leaving Salaries out; the mock; `docs/manual/expenses.md` and the imports chapter with their pictures; PROGRESS | medium, frontend | PR 1 merged |

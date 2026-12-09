@@ -106,6 +106,7 @@ describe("the routes", () => {
       ["get", "/importers"],
       ["post", "/"],
       ["put", "/:id/mapping"],
+      ["put", "/:id/choices"],
       ["post", "/:id/preview"],
       ["post", "/:id/commit"],
       ["post", "/:id/revert"],

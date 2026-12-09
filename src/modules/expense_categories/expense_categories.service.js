@@ -22,7 +22,7 @@ const { EVENTS } = require("./expense_categories.events");
 
 /**
  * The suggested categories (guide §6.7), from MyCity's expenditure sheet and the demo. Salaries
- * are not a category: they are paid by payroll (M6).
+ * are not among them: that category is reserved and made by code (RESERVED below).
  */
 const SUGGESTED = Object.freeze([
   { name: "Advertising and Media", type: "operating" },
@@ -38,6 +38,14 @@ const SUGGESTED = Object.freeze([
   { name: "Office and Admin", type: "operating" },
   { name: "Equipment", type: "capital" },
 ]);
+
+/**
+ * The reserved categories (guide §6.7 rule 4): made by code the first time they are needed, shown
+ * on Categories and budgets, never offered on New Request, never renamed or deactivated.
+ */
+const RESERVED = Object.freeze({
+  salaries: { key: "salaries", code: "salaries", name: "Salaries", type: "operating" },
+});
 
 async function tx(fn) {
   const client = await pool.connect();
@@ -96,6 +104,8 @@ async function update(actor, id, body) {
   await tx(async (client) => {
     const before = await repo.getRow(client, id);
     if (!before) throw notFound();
+    if (before.reserved && ((body.name !== undefined && body.name !== before.name) || body.active === false))
+      throw new AppError("CATEGORY_RESERVED", "This category is kept by the system", 409, { name: ["Kept by the system"] });
     const patch = { ...body };
     if (body.name !== undefined && body.name !== before.name) {
       patch.code = codeOf(body.name);
@@ -134,12 +144,39 @@ async function addSuggested(actor) {
 
 /**
  * The category a request may name now: one that exists and is offered. The one a request already
- * holds stays allowed when it is deactivated afterwards (`keep`).
+ * holds stays allowed when it is deactivated afterwards (`keep`). A reserved category is refused
+ * unless the caller records it by code (`reserved: true`: the workbook import and Payroll).
  */
-async function assertOffered(db, id, keep = null) {
-  const active = await repo.isActive(db, id);
-  if (active === null || (active === false && id !== keep))
+async function assertOffered(db, id, keep = null, { reserved = false } = {}) {
+  const offer = await repo.offerOf(db, id);
+  const refused =
+    offer === null || (offer.active === false && id !== keep) || (offer.reserved && !reserved && id !== keep);
+  if (refused)
     throw new AppError("CATEGORY_UNAVAILABLE", "Pick a category that is offered", 422, { expense_category_id: ["Not offered"] });
+}
+
+/**
+ * The reserved category for `key`, made in this transaction the first time it is needed (emits
+ * expense_category.created then). Returns its id.
+ */
+async function ensureReserved(client, key, actor = null) {
+  const spec = RESERVED[key];
+  if (!spec) throw new Error(`Unknown reserved category ${key}`);
+  const { row, made } = await repo.insertReserved(client, spec);
+  if (made)
+    await emit(client, {
+      key: EVENTS.EXPENSE_CATEGORY_CREATED,
+      entity: { type: "expense_category", id: row.expense_category_id },
+      actor,
+      after: row,
+    });
+  return row.expense_category_id;
+}
+
+/** The reserved category's id for `key`, or null while it has not been made. */
+async function reservedId(db, key) {
+  const row = await repo.reservedRow(db, key);
+  return row ? row.expense_category_id : null;
 }
 
 /* ------------------------------------------------------------------ *
@@ -155,7 +192,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * or several match.
  */
 async function idOf(db, words, { active } = {}) {
-  const only = active !== undefined ? { active } : {};
+  const only = active !== undefined ? { active, requestable: active === true } : {};
   const pageOf = async (q) => (await repo.list(db, { page: 1, ...only, ...(q && { q }) }, monthStart())).data || [];
   const said = String(words || "").trim();
   const found = await oneNamedIn([() => pageOf(said.slice(0, 80)), () => pageOf(null)], said, (c) => [c.name], { drop: ["category", "expenses", "expense"] });
@@ -164,7 +201,7 @@ async function idOf(db, words, { active } = {}) {
 
 /** Every category's name, offered first, to tap when a card asks which category. */
 async function names(db, { active } = {}) {
-  const page = await repo.list(db, { page: 1, ...(active !== undefined && { active }) }, monthStart());
+  const page = await repo.list(db, { page: 1, ...(active !== undefined && { active, requestable: active === true }) }, monthStart());
   return (page.data || []).sort((a, b) => Number(b.active) - Number(a.active)).map((c) => c.name).slice(0, 6);
 }
 
@@ -173,12 +210,13 @@ const SUGGEST_CEILING = 100;
 
 /**
  * The categories offered on a request, by id and name, for an AI suggestion to choose among
- * (expenses.receipt-ai.js): read page by page, 25 at a time, up to SUGGEST_CEILING.
+ * (expenses.receipt-ai.js): read page by page, 25 at a time, up to SUGGEST_CEILING. The workbook's
+ * suggestion (`withReserved`) may also pick Salaries, which a workbook row records by code.
  */
-async function offeredForSuggestion(db) {
+async function offeredForSuggestion(db, { withReserved = false } = {}) {
   const out = [];
   for (let page = 1; out.length < SUGGEST_CEILING; page += 1) {
-    const got = await repo.list(db, { page, active: true, sort: { field: "name", dir: "asc" } }, monthStart());
+    const got = await repo.list(db, { page, active: true, requestable: !withReserved, sort: { field: "name", dir: "asc" } }, monthStart());
     out.push(...got.data.map((c) => ({ id: c.expense_category_id, name: c.name })));
     if (!got.page.has_next) break;
   }
@@ -199,6 +237,9 @@ async function assertCard(db, id) {
 
 module.exports = {
   offeredForSuggestion,
+  ensureReserved,
+  reservedId,
+  RESERVED,
   SUGGESTED,
   codeOf,
   monthStart,

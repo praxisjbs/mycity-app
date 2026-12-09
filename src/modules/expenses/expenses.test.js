@@ -90,6 +90,8 @@ describe("the routes", () => {
       ["PATCH", "/mine/:id", { key: "expenses", action: "edit" }, null],
       ["POST", "/mine/:id/submit", { key: "expenses", action: "create" }, null],
       ["POST", "/mine/:id/cancel", { key: "expenses", action: "edit" }, null],
+      ["POST", "/workbook", { key: "expenses", action: "export" }, "expenses.finance"],
+      ["POST", "/workbook/category-suggestions", { key: "expenses", action: "create" }, "expenses.finance"],
       ["GET", "/", { key: "expenses", action: "view" }, null],
       ["GET", "/approvals", { key: "expenses", action: "approve" }, null],
       ["GET", "/approvals/summary", { key: "expenses", action: "approve" }, null],
