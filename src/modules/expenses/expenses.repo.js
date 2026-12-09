@@ -257,8 +257,9 @@ async function aiSummary(db, q, user, scope) {
     const s = scopeClause(scope, { column: "er.employee_id" }, params);
     audience = `AND (er.status <> 'draft' OR er.employee_id = ${add(user.employee_id || null)}::uuid) ${s.and}`;
   }
+  // A paid expense falls in the period it was paid in (Paid On), any other in the one it was raised in.
   const period = q.from
-    ? `AND (COALESCE(er.submitted_at, er.created_at) AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${add(q.from)}::date AND ${add(q.to)}::date`
+    ? `AND (COALESCE(er.disbursed_at, er.submitted_at, er.created_at) AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${add(q.from)}::date AND ${add(q.to)}::date`
     : "";
   const where = [];
   if (q.status) where.push(`x.status = ${add(q.status)}`);
@@ -288,11 +289,11 @@ async function aiSummary(db, q, user, scope) {
        SELECT x.* FROM x WHERE true ${filtered}
      ), figures AS (
        SELECT count(*)::int AS requests,
-              COALESCE(sum(amount) FILTER (WHERE status NOT IN ('draft', 'cancelled')), 0)::numeric(18,2) AS asked,
-              COALESCE(sum(amount) FILTER (WHERE status IN ('approved', 'in_requisition', 'authorised')), 0)::numeric(18,2) AS approved,
-              COALESCE(sum(amount) FILTER (WHERE status = 'disbursed'), 0)::numeric(18,2) AS paid,
+              COALESCE(sum(amount) FILTER (WHERE status NOT IN ('draft', 'cancelled')), 0)::numeric(18,2)::text AS asked,
+              COALESCE(sum(amount) FILTER (WHERE status IN ('approved', 'in_requisition', 'authorised')), 0)::numeric(18,2)::text AS approved,
+              COALESCE(sum(amount) FILTER (WHERE status = 'disbursed'), 0)::numeric(18,2)::text AS paid,
               count(*) FILTER (WHERE status = 'submitted')::int AS waiting,
-              COALESCE(sum(amount) FILTER (WHERE status = 'submitted'), 0)::numeric(18,2) AS waiting_amount,
+              COALESCE(sum(amount) FILTER (WHERE status = 'submitted'), 0)::numeric(18,2)::text AS waiting_amount,
               count(*) FILTER (WHERE status = 'sent_back')::int AS sent_back,
               count(*) FILTER (WHERE status = 'rejected')::int AS rejected,
               count(*) FILTER (WHERE over_budget AND status NOT IN ('draft', 'cancelled', 'rejected'))::int AS over_budget,
@@ -300,31 +301,31 @@ async function aiSummary(db, q, user, scope) {
          FROM f
      ), by_dim AS (
        SELECT ${dim.key} AS key, min(${dim.label}) AS label, count(*)::int AS n,
-              COALESCE(sum(x.amount) FILTER (WHERE x.status = 'disbursed'), 0)::numeric(18,2) AS paid,
-              COALESCE(sum(x.amount) FILTER (WHERE x.status IN ('approved', 'in_requisition', 'authorised')), 0)::numeric(18,2) AS approved,
-              COALESCE(sum(x.amount) FILTER (WHERE x.status IN ('submitted', 'sent_back')), 0)::numeric(18,2) AS waiting,
+              COALESCE(sum(x.amount) FILTER (WHERE x.status = 'disbursed'), 0)::numeric(18,2)::text AS paid,
+              COALESCE(sum(x.amount) FILTER (WHERE x.status IN ('approved', 'in_requisition', 'authorised')), 0)::numeric(18,2)::text AS approved,
+              COALESCE(sum(x.amount) FILTER (WHERE x.status IN ('submitted', 'sent_back')), 0)::numeric(18,2)::text AS waiting,
               row_number() OVER (ORDER BY COALESCE(sum(x.amount) FILTER (WHERE x.status NOT IN ('draft', 'cancelled', 'rejected')), 0) DESC,
                                           count(*) DESC, min(${dim.label}), ${dim.key}) AS rank
          FROM f x GROUP BY ${dim.key}
      ), requesters AS (
        SELECT employee_id::text AS key, min(requester) AS label, count(*)::int AS n,
-              COALESCE(sum(amount) FILTER (WHERE status NOT IN ('draft', 'cancelled')), 0)::numeric(18,2) AS asked,
+              COALESCE(sum(amount) FILTER (WHERE status NOT IN ('draft', 'cancelled')), 0)::numeric(18,2)::text AS asked,
               row_number() OVER (ORDER BY COALESCE(sum(amount) FILTER (WHERE status NOT IN ('draft', 'cancelled')), 0) DESC,
                                           count(*) DESC, min(requester), employee_id) AS rank
          FROM f GROUP BY employee_id
      )
      SELECT (SELECT row_to_json(t) FROM figures t) AS figures,
             (SELECT json_agg(json_build_object('key', status, 'value', amount, 'count', n) ORDER BY n DESC, status)
-               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2) AS amount FROM f GROUP BY status) s) AS by_status,
+               FROM (SELECT status, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(18,2)::text AS amount FROM f GROUP BY status) s) AS by_status,
             (SELECT json_agg(json_build_object('key', key, 'label', label, 'count', n, 'paid', paid, 'approved', approved, 'waiting', waiting) ORDER BY rank)
                FROM by_dim WHERE rank <= 20) AS by_dim,
             (SELECT json_agg(json_build_object('key', key, 'label', label, 'value', asked, 'count', n) ORDER BY rank)
                FROM requesters WHERE rank <= 10) AS requesters,
             (SELECT json_agg(json_build_object('at', at, 'value', value) ORDER BY at)
-               FROM (SELECT to_char(submitted_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(amount)::numeric(18,2) AS value
+               FROM (SELECT to_char(submitted_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(amount)::numeric(18,2)::text AS value
                        FROM f WHERE submitted_at IS NOT NULL AND status NOT IN ('draft', 'cancelled') GROUP BY 1) a) AS asked,
             (SELECT json_agg(json_build_object('at', at, 'value', value) ORDER BY at)
-               FROM (SELECT to_char(disbursed_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(amount)::numeric(18,2) AS value
+               FROM (SELECT to_char(disbursed_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS at, sum(amount)::numeric(18,2)::text AS value
                        FROM f WHERE status = 'disbursed' AND disbursed_at IS NOT NULL GROUP BY 1) p) AS paid`,
     params,
   );

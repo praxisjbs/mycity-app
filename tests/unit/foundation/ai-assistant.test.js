@@ -231,6 +231,16 @@ describe("one question", () => {
     expect(out.reads).toHaveLength(1);
   });
 
+  test("a read that breaks is unknown, never none: the model is told so, and an answer every read of which broke says it could not read", async () => {
+    jest.spyOn(authorise, "runRead").mockRejectedValue(new Error("money(): 3740894.93 is a fractional JS number"));
+    const vendors = model([reply("", [call("leave__requests", {})]), reply(DRAFT())]);
+    const out = await ask(vendors);
+    const told = JSON.parse(vendors.gemini.complete.mock.calls[1][0].messages.filter((m) => m.role === "tool").slice(-1)[0].content);
+    expect(told).toMatchObject({ error: "read_failed" });
+    expect(out.reads[0]).toMatchObject({ outcome: "failed" });
+    expect(out.draft).toMatchObject({ text: orchestrator.READ_FAILED_TEXT, table: null, overview: null, action: null });
+  });
+
   test("an answer that does not parse is sent back once, then answered in plain words with no tools", async () => {
     jest.spyOn(authorise, "runRead").mockResolvedValue(page([{ id: "l1", employee: "Ayo Bello" }]));
     const vendors = model([reply("", [call("leave__requests", {})]), reply("not json"), reply("still not json", [], "length"), reply("Ayo Bello's leave waits on you.")]);

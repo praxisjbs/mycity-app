@@ -460,9 +460,12 @@ async function answer({ db, actor, question, history = [], context = null, shows
           reads.push(made);
           return { kind: "no_result", content: JSON.stringify({ read: n, key, error: "no_result" }) };
         }
-        logger.warn({ err, ai_read: key }, "Praxis AI: a read failed; the model is told it returned nothing");
+        // A read that broke is not a read that found nothing: the model is told its figures are unknown,
+        // never zero, and an answer every read of which broke says so itself (READ_FAILED_TEXT below).
+        logger.warn({ err, ai_read: key }, "Praxis AI: a read failed; the model is told its figures are unknown");
+        made.outcome = "failed";
         reads.push(made);
-        return { kind: "no_result", content: JSON.stringify({ read: n, key, error: "no_result" }) };
+        return { kind: "no_result", content: JSON.stringify({ read: n, key, error: "read_failed", message: "This read failed, so what it holds is unknown. Never report it as none or zero." }) };
       }
     };
 
@@ -493,7 +496,9 @@ async function answer({ db, actor, question, history = [], context = null, shows
       limits: { deadlineMs, ...(fresh ? { maxReads: MAX_READS - 1 } : {}) },
     });
     await talk.finish();
-    return { draft, reads, run_id: talk.run_id, stub: talk.stub, routes: ctx.routes, screens: ctx.screens, actions: allowedActions, context };
+    // Every read this answer made broke: what the model drafted rests on nothing, so it is not shown.
+    const answered = readFailedOnly(reads) ? { ...draft, text: READ_FAILED_TEXT, table: null, overview: null, action: null, prefill: null, more: false } : draft;
+    return { draft: answered, reads, run_id: talk.run_id, stub: talk.stub, routes: ctx.routes, screens: ctx.screens, actions: allowedActions, context };
   } catch (err) {
     if (err instanceof AppError) {
       await talk.fail(err.code, err.message, err.status);
@@ -511,6 +516,12 @@ async function answer({ db, actor, question, history = [], context = null, shows
     throw failed;
   }
 }
+
+/** What an answer says when every read it made broke (a sentence of at most 20 words). */
+const READ_FAILED_TEXT = "I could not read those figures just now, so I have no answer. Try again in a minute.";
+
+/** True when the answer made reads and every one of them broke; a refused or empty read is not broken. */
+const readFailedOnly = (reads) => reads.length > 0 && reads.every((r) => !r.ok) && reads.some((r) => r.outcome === "failed");
 
 /**
  * The last way to an answer: the reads already made, in plain words, with no tools and no JSON.
@@ -537,4 +548,4 @@ async function rescue(talk, question, reads, deadline = null) {
   return { text: text.slice(0, 4000), table: null, route: null, prefill: null, more: false, action: null, overview: null };
 }
 
-module.exports = { answer, MAX_READS, MAX_ROUNDS, HISTORY_TURNS, DEADLINE_MS, GUIDE_READ, toolName, keyOf, resultContent, historyTurns, systemTurn, schemaFields, documentLine, fileRead, offeredWith, isHowTo };
+module.exports = { answer, READ_FAILED_TEXT, readFailedOnly, MAX_READS, MAX_ROUNDS, HISTORY_TURNS, DEADLINE_MS, GUIDE_READ, toolName, keyOf, resultContent, historyTurns, systemTurn, schemaFields, documentLine, fileRead, offeredWith, isHowTo };

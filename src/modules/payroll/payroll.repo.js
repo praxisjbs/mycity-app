@@ -221,7 +221,7 @@ async function monthGroups(db, runId, scope) {
               row_number() OVER (ORDER BY sum(earnings_total) DESC, count(*) DESC, min(department), department_id) AS rank
          FROM p WHERE status <> 'excluded' GROUP BY department_id
      )
-     SELECT (SELECT json_agg(json_build_object('key', key, 'label', label, 'count', n, 'gross', gross, 'deductions', deductions, 'net', net) ORDER BY rank)
+     SELECT (SELECT json_agg(json_build_object('key', key, 'label', label, 'count', n, 'gross', gross::text, 'deductions', deductions::text, 'net', net::text) ORDER BY rank)
                FROM by_department WHERE rank <= 20) AS by_department,
             (SELECT json_agg(json_build_object('key', status, 'count', n) ORDER BY status)
                FROM (SELECT status, count(*)::int AS n FROM p GROUP BY status) x) AS by_status`,
@@ -247,8 +247,8 @@ async function trendOf(db, from, to) {
                                       'latest_status', (array_agg(status ORDER BY period DESC))[1]) FROM r) AS figures,
             (SELECT json_agg(json_build_object('key', status, 'count', n) ORDER BY status)
                FROM (SELECT status, count(*)::int AS n FROM r GROUP BY status) x) AS by_status,
-            (SELECT json_agg(json_build_object('at', to_char(period, 'YYYY-MM'), 'headcount', headcount, 'gross', earnings_total,
-                                               'deductions', deductions_total, 'net', net_total) ORDER BY period)
+            (SELECT json_agg(json_build_object('at', to_char(period, 'YYYY-MM'), 'headcount', headcount, 'gross', earnings_total::text,
+                                               'deductions', deductions_total::text, 'net', net_total::text) ORDER BY period)
                FROM r WHERE status IN ('approved', 'paid')) AS points`,
     [from, to],
   );
