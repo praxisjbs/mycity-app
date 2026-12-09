@@ -94,7 +94,7 @@ const CATEGORY_TYPES: Array<["" | ExpenseCategory["type"], string]> = [["", "All
 function CategoryField({ value, label, onPick }: { value: string; label?: string | null; onPick: (id: string, name: string) => void }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"" | ExpenseCategory["type"]>("");
-  const list = usePaged("GET /api/v1/expense-categories", { filters: { active: "true", ...(type ? { type } : {}) }, sort: "name", enabled: open });
+  const list = usePaged("GET /api/v1/expense-categories", { filters: { requestable: "true", ...(type ? { type } : {}) }, sort: "name", enabled: open });
   return (
     <Popover
       title="Pick Category"
@@ -398,6 +398,10 @@ function clampWords(text: string | null | undefined): string | null {
   return words.length > 20 ? `${words.slice(0, 20).join(" ").replace(/[,;:]$/, "")}.` : first;
 }
 
+/** Where a recorded expense came from (docs/guides/expenses.md §6.9, §6.10); a request raised in the hub has none. */
+const SOURCE: Record<string, string> = { workbook: "From Workbook", payroll: "From Payroll" };
+const PAID_BY: Record<string, string> = { bank_transfer: "Bank transfer", cash: "Cash", card: "Card", other: "Other" };
+
 export function RequestCard({ id, actions }: { id: string; actions?: (r: ExpenseRequest) => ReactNode }) {
   const d = useApi("GET /api/v1/expenses/:id", { params: { id } });
   const dup = useMutation("POST /api/v1/expenses/:id/duplicate-check");
@@ -424,6 +428,7 @@ export function RequestCard({ id, actions }: { id: string; actions?: (r: Expense
         {r.over_budget && <HelpTerm help={OVER_BUDGET_HELP}><Pill tone="err">Over Budget</Pill></HelpTerm>}
         {r.possible_duplicates.length + r.possible_duplicates_hidden > 0 && <HelpTerm help={DUPLICATE_HELP}><Pill tone="warn">Possible Duplicate</Pill></HelpTerm>}
         {r.account_name_differs && <HelpTerm help="The account name does not include the payee's name."><Pill tone="warn">Name Differs</Pill></HelpTerm>}
+        {SOURCE[r.source] && <Pill tone="info">{SOURCE[r.source]}</Pill>}
       </span>
       <DataView
         rows={r.lines}
@@ -447,6 +452,22 @@ export function RequestCard({ id, actions }: { id: string; actions?: (r: Expense
         ]}
       />
       <div className="mt-3">
+        {SOURCE[r.source] ? (
+          <KeyValue
+            items={[
+              ["Total", <Money key="t" value={r.amount} />],
+              ["Paid On", r.disbursed_at ? formatDate(r.disbursed_at) : ""],
+              ["Category", r.category],
+              ["Project", r.project ?? "None"],
+              ["Department", r.department ?? "None"],
+              ["Paid To", [PAYEES.find(([k]) => k === r.payee_type)?.[1], r.payee_name].filter(Boolean).join(", ")],
+              ["Paid By", r.payment_method ? PAID_BY[r.payment_method] : "Not given"],
+              ["Ref", r.workbook_ref ?? r.number],
+              ["Notes", r.note ?? "None"],
+              ["Recorded By", r.requester.display_name],
+            ]}
+          />
+        ) : (
         <KeyValue
           items={[
             ["Total", <Money key="t" value={r.amount} />],
@@ -461,6 +482,8 @@ export function RequestCard({ id, actions }: { id: string; actions?: (r: Expense
             ["Invoice", r.invoice ? <Button key="i" size="sm" icon="doc" onClick={() => saveFile(`/api/v1/documents/${r.invoice!.document_id}/content`, r.invoice!.file_name)}>Open Invoice</Button> : "None"],
           ]}
         />
+        )}
+        {r.original_text && r.original_text !== r.purpose && <Details title="As Typed">{r.original_text}</Details>}
       </div>
       {(r.possible_duplicates.length + r.possible_duplicates_hidden > 0 || r.duplicate_confirmed_at) && (
         <div className="mt-3">

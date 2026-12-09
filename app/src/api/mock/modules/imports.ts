@@ -1,3 +1,4 @@
+import type { ImportRowRecord } from "@mycity/contract/contract.gen.ts";
 import { at, fail, ok, paged, route, sid } from "../core";
 
 /**
@@ -25,13 +26,28 @@ const IMPORTERS = [
       { key: "line_manager", label: "Line Manager", type: "reference", required: false, aliases: ["manager", "reports to"], options: [], ref: "employee", pass: 2, create_missing: false, masked: false, example: "Bode Oluwasanmi", hint: "A name, a post, or a post with a dotted line beside it", map_values: null },
     ],
   },
+  {
+    key: "expense_workbook",
+    label: "Expenses Workbook",
+    entity: "expense",
+    permission: "expenses.create",
+    match_keys: ["ref", "row_key"],
+    fields: [
+      { key: "ref", label: "Ref", type: "text", required: false, aliases: ["reference"], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: "W0012-001", hint: "Left empty, the row is matched by its date, payee and description", map_values: null },
+      { key: "paid_on", label: "Date Paid", type: "date", required: true, aliases: ["date of payment", "date"], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: "05/02/2026", hint: null, map_values: null },
+      { key: "payee_name", label: "Paid To", type: "text", required: true, aliases: ["payee"], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: "Ikeja Prints", hint: null, map_values: null },
+      { key: "category", label: "Category", type: "reference", required: true, aliases: [], options: [], ref: "expense_category", pass: 1, create_missing: false, masked: false, example: "Travel and Transport", hint: null, map_values: "list" },
+      { key: "purpose", label: "Description", type: "text", required: true, aliases: ["details"], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: "Transport · Polo Club", hint: null, map_values: null },
+      { key: "amount", label: "Amount", type: "money", required: true, aliases: [], options: [], ref: null, pass: 1, create_missing: false, masked: false, example: "45000.00", hint: null, map_values: null },
+    ],
+  },
 ];
 
-const batch = (n: number, status: string, stats: Record<string, unknown>, file: string, days: number) => ({
+const batch = (n: number, status: string, stats: Record<string, unknown>, file: string, days: number, importer = "employees") => ({
   import_batch_id: sid(`imp:${n}`),
   number: `IMP-${String(n).padStart(4, "0")}`,
-  importer_key: "employees",
-  importer_label: "Employees",
+  importer_key: importer,
+  importer_label: importer === "employees" ? "Employees" : "Expenses Workbook",
   document_id: sid(`impdoc:${n}`),
   file_name: file,
   sheet: "Staff",
@@ -47,7 +63,9 @@ const batch = (n: number, status: string, stats: Record<string, unknown>, file: 
   reverted_at: status === "reverted" ? at(days - 1, "09:40") : null,
 });
 
+const WORKBOOK_BATCH = 4;
 const BATCHES = [
+  batch(WORKBOOK_BATCH, "previewed", { rows: 120, create: 117, update: 0, unchanged: 1, warning: 1, error: 2, duplicate: 0, missing: {} }, "Expenditure Sheet.xlsx", 0, "expense_workbook"),
   batch(3, "previewed", { rows: 4, create: 2, update: 1, unchanged: 0, warning: 0, error: 1, duplicate: 0, missing: {} }, "New joiners October.xlsx", 1),
   batch(2, "reverted", { rows: 6, create: 6, update: 0, unchanged: 0, warning: 0, error: 0, duplicate: 0, missing: {} }, "Interns 2026.xlsx", 9),
   batch(1, "committed", { rows: 18, create: 18, update: 0, unchanged: 0, warning: 0, error: 0, duplicate: 0, missing: {} }, "Staff list.xlsx", 14),
@@ -70,32 +88,74 @@ route("GET /api/v1/imports/:id", (req) => {
   return found ? ok(found) : fail(404, "NOT_FOUND", "That import does not exist.");
 });
 
+/** The workbook import's rows that ask: a changed amount and a likely duplicate (docs/guides/expenses.md §6.9 rule 7). */
+const workbookRows = (id: string): ImportRowRecord[] => [
+  {
+    import_row_id: sid(`row:${id}:41`),
+    row_number: 41,
+    raw: { "PAID TO": "IKEJA PRINTS", AMOUNT: 47000 },
+    values: null,
+    status: "error",
+    problems: [{ field: null, message: "Amount differs: EXP-0002 holds ₦45,000.00, the file ₦47,000.00", choice: true, choice_labels: { file: "Keep File", system: "Keep Hub" } }],
+    action: null,
+    target_id: null,
+    diff: null,
+    choice: null,
+  },
+  {
+    import_row_id: sid(`row:${id}:77`),
+    row_number: 77,
+    raw: { "PAID TO": "LEKKI HALL", AMOUNT: 15000 },
+    values: null,
+    status: "error",
+    problems: [{ field: null, message: "Same payee and amount as EXP-0005", choice: true, choice_labels: { file: "Keep File", system: "Keep Hub" } }],
+    action: null,
+    target_id: null,
+    diff: null,
+    choice: null,
+  },
+  {
+    import_row_id: sid(`row:${id}:112`),
+    row_number: 112,
+    raw: { "DATE OF PAYMENT": "04/12/2025" },
+    values: null,
+    status: "warning",
+    problems: [{ field: "paid_on", message: "Date read as 4 December 2025" }],
+    action: "create",
+    target_id: null,
+    diff: null,
+    choice: null,
+  },
+];
+
+const employeeRows = (id: string): ImportRowRecord[] => [
+  {
+    import_row_id: sid(`row:${id}:4`),
+    row_number: 4,
+    raw: { Name: "", Designation: "Trading Officer" },
+    values: null,
+    status: "error",
+    problems: [{ field: "full_name", message: "Name is required" }],
+    action: null,
+    target_id: null,
+    diff: null,
+  },
+  {
+    import_row_id: sid(`row:${id}:6`),
+    row_number: 6,
+    raw: { Name: "Kemi Alabi", Designation: "Settlement Lead" },
+    values: { full_name: "Kemi Alabi", job_title: "Settlement Lead" },
+    status: "ok",
+    problems: [],
+    action: "update",
+    target_id: sid("emp:kemi"),
+    diff: { job_title: ["Trading Officer", "Settlement Lead"] },
+  },
+];
+
 route("GET /api/v1/imports/:id/rows", (req) =>
   paged(
-    [
-      {
-        import_row_id: sid(`row:${req.params.id}:4`),
-        row_number: 4,
-        raw: { Name: "", Designation: "Trading Officer" },
-        values: null,
-        status: "error",
-        problems: [{ field: "full_name", message: "Name is required" }],
-        action: null,
-        target_id: null,
-        diff: null,
-      },
-      {
-        import_row_id: sid(`row:${req.params.id}:6`),
-        row_number: 6,
-        raw: { Name: "Kemi Alabi", Designation: "Settlement Lead" },
-        values: { full_name: "Kemi Alabi", job_title: "Settlement Lead" },
-        status: "ok",
-        problems: [],
-        action: "update",
-        target_id: sid("emp:kemi"),
-        diff: { job_title: ["Trading Officer", "Settlement Lead"] },
-      },
-    ],
+    req.params.id === sid(`imp:${WORKBOOK_BATCH}`) ? workbookRows(req.params.id) : employeeRows(req.params.id),
     req,
     {
       filters: {
@@ -118,5 +178,9 @@ route("POST /api/v1/imports/:id/revert", () =>
 route("GET /api/v1/imports/:id/values", () => ok({ fields: [] }));
 
 route("PUT /api/v1/imports/:id/values", () =>
+  fail(422, "MOCK_ONLY", "Importing works once the API is connected."),
+);
+
+route("PUT /api/v1/imports/:id/choices", () =>
   fail(422, "MOCK_ONLY", "Importing works once the API is connected."),
 );

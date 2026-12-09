@@ -5,9 +5,11 @@ import { upload } from "@/api/upload";
 import { saveFile } from "@/api/download";
 import { useSearchParams } from "@/lib/router";
 import { useScreenAction } from "@/shell/screen-action";
+import { useAiAvailable } from "@/auth/ai";
 import type { ImportBatch, Importer, ImportRowRecord, ImportValueList } from "@mycity/contract/contract.gen.ts";
-import { ImportValues, initialChoices, type ValueChoices } from "./ImportValues";
+import { ImportValues, initialChoices, type ValueChoices, type ValueSuggester } from "./ImportValues";
 import {
+  ActionGroup,
   Banner,
   Button,
   Card,
@@ -42,8 +44,24 @@ import {
  * Revert (docs/guides/foundation.md §5, §10).
  *
  * The screen knows nothing about what is being imported: the columns, the
- * choices and the rules all come from `GET /imports/importers`.
+ * choices and the rules all come from `GET /imports/importers`. A row the
+ * importer will not write without the person's word carries its two answers
+ * (Keep File, Keep Hub), and the one suggester an importer offers on Map
+ * Values (SUGGESTERS) is the only importer-specific code here.
  */
+
+/** Map Values' model suggestion an importer offers: Expenses' Suggest Categories (docs/guides/expenses.md §6.9 rule 5). */
+const SUGGESTERS: Record<string, ValueSuggester> = {
+  expense_workbook: {
+    field: "category",
+    label: "Suggest Categories",
+    run: async (values) => {
+      const out = await api.call("POST /api/v1/expenses/workbook/category-suggestions", { body: { values } });
+      if (!out.available) throw new Error(out.reason === "limit" ? "AI limit reached this month" : "AI is off");
+      return Object.fromEntries(out.suggestions.map((g) => [g.value, g.expense_category_id]));
+    },
+  },
+};
 
 const STATUS: Record<string, { tone: "ok" | "warn" | "err" | "neutral" | "info"; text: string }> = {
   uploaded: { tone: "info", text: "Uploaded" },
@@ -304,6 +322,22 @@ function ImportSteps({ importers, preferred, resume, close }: { importers: Impor
   const [values, setValues] = useState<ImportValueList | null>(null);
   const [choices, setChoices] = useState<ValueChoices>({});
   const saveValues = useMutation("PUT /api/v1/imports/:id/values");
+  const keep = useMutation("PUT /api/v1/imports/:id/choices");
+  const aiOn = useAiAvailable();
+  const suggest = aiOn ? SUGGESTERS[key] : undefined;
+
+  /* Keep File or Keep Hub on a row that asks: kept on the import, which is previewed again. */
+  const choose = async (row: ImportRowRecord, choice: "file" | "system") => {
+    if (!batch) return;
+    try {
+      await keep.run({ params: { id: batch.import_batch_id }, body: { choices: { [String(row.row_number)]: choice } } });
+      const out = await preview.run({ params: { id: batch.import_batch_id }, body: {} });
+      setBatch({ ...out.batch, stats: out.stats });
+      invalidate(`/api/v1/imports/${batch.import_batch_id}/rows`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That choice did not save");
+    }
+  };
 
   const rows = usePaged("GET /api/v1/imports/:id/rows", {
     params: { id: batch?.import_batch_id ?? "" },
@@ -480,7 +514,7 @@ function ImportSteps({ importers, preferred, resume, close }: { importers: Impor
       ? [
           {
             title: "Map Values",
-            body: values ? <ImportValues list={values} choices={choices} onChange={setChoices} /> : <LoadingRows count={4} />,
+            body: values ? <ImportValues list={values} choices={choices} onChange={setChoices} suggest={suggest} /> : <LoadingRows count={4} />,
             // The choices are kept on the import and with its columns for the next sheet, then the preview runs.
             check: async () => {
               if (!batch) return false;
@@ -529,6 +563,23 @@ function ImportSteps({ importers, preferred, resume, close }: { importers: Impor
                   render: (r: ImportRowRecord) => Object.keys(r.diff ?? {}).map(labelOf).join(", "),
                 },
                 { key: "p", label: "Problem", render: (r: ImportRowRecord) => r.problems.map((p) => p.message).join("; ") },
+                {
+                  key: "k",
+                  label: "Keep",
+                  render: (r: ImportRowRecord) => {
+                    const asks = r.problems.find((p) => p.choice);
+                    if (!asks) return r.choice ? (r.choice === "file" ? "File" : "Hub") : "";
+                    const labels = asks.choice_labels ?? { file: "Keep File", system: "Keep Hub" };
+                    return (
+                      <ActionGroup>
+                        <span className="flex flex-wrap gap-1.5">
+                          <Button size="sm" onClick={() => choose(r, "file")}>{labels.file}</Button>
+                          <Button size="sm" onClick={() => choose(r, "system")}>{labels.system}</Button>
+                        </span>
+                      </ActionGroup>
+                    );
+                  },
+                },
               ]}
               empty={
                 view === "change"

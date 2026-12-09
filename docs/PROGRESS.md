@@ -1442,13 +1442,14 @@ order, then PR 3, PR 4 and PR 5 in parallel; each PR moves its own row)
 |---|---|---|---|---|---|---|---|---|---|
 | 58 | Requisitions | `requisitions` | M8 | AJ | ☑ | ☑ | ☑ | Built | 13/11/2026 |
 | 57 | Approvals | `approvals` | M8 | AJ | ☑ | ☑ | ☑ | Built | 25/11/2026 |
-| 59 | Disbursements | `disbursements` | M8 | AJ | ☑ | ☑ | ☑ | Built | 25/11/2026 |
+| 59 | Disbursements | `disbursements` | M8 | AJ | ☑ | ☑ | ☑ | Built | 09/12/2026 |
 | 106 | Projects | `projects` | M8 | AJ | ☑ | ☑ | ☑ | Built | 05/11/2026 |
 | 60 | Budgets | `budgets` | M8 | AJ | ☑ | ☑ | ☑ | Built | 13/11/2026 |
-| 61 | Categories | `categories` | M8 | AJ | ☑ | ☑ | ☑ | Built | 13/11/2026 |
+| 61 | Categories | `categories` | M8 | AJ | ☑ | ☑ | ☑ | Built | 09/12/2026 |
 
 **Notes**
 
+- 09/12/2026 · JP · Disbursements (#59) and Categories (#61), the expenses workbook screens (`docs/guides/expenses.md` §10, Appendix A PR 2): **Download Workbook** and **Import Workbook** in Disbursements' header, a **Recorded** list whose expenses open From Workbook or From Payroll; New Request leaves Salaries out and Categories reads it Payroll Only; Settings · Imports offers **Suggest Categories** on Map Values and **Keep File** and **Keep Hub** on the preview. The mock answers all of it; the User Guide's Disbursements and Imports sections, a Quick Start entry and the pictures retaken. Tests: `Expenses.test.tsx`, `Imports.test.tsx`. Rows stay Built. Left: on staging, import MyCity's sheet and walk Keep File and Keep Hub.
 - 09/12/2026 · JP · Disbursements (#59), the expenses workbook backend (`docs/guides/expenses.md` §6.9, §6.10, Appendix A PR 1): `POST /expenses/workbook` builds a locked workbook of every expense whose blank rows number themselves (W0012-001); the Expenses Workbook importer reads it and MyCity's expenditure sheet, cleans names and categories, repairs swapped dates and enters nothing twice, a changed amount or a likely duplicate waiting for Keep File or Keep Hub (`PUT /imports/:id/choices`); Suggest Categories on Fast; Salaries a reserved category, each paid month recorded once from Payroll as net paid. Tests: `expenses.clean.test.js`, `tests/integration/expenses-workbook.test.js`. No tick changed. Left: PR 2, the buttons, the import preview's choices and the User Guide.
 - 25/11/2026 · JP · Approvals (#57) and Disbursements (#59), QA audit BG-018, BG-019, BG-020: approvers see Name Differs when the account name does not hold the payee's, and *Sent despite a possible duplicate*; Disbursements is shown only to holders of `expenses.finance`. Tests: `expenses.test.js`, `screens.test.js`. No tick changed. Left: nothing.
 - 24/11/2026 · JP · New Request's form, opened from Requisitions, Approvals and ESS · My Requests (#56): Send Request marks a blank payee before anything is saved (fault #5 of the 23/11 System Health brief; see Employee Self-Service). No tick changed. Left: nothing.

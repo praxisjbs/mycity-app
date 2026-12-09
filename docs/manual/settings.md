@@ -847,7 +847,7 @@ its error file.
 
 ![Settings, Imports](shot:settings-imports)
 
-### Import a spreadsheet {#settings-imports-run needs="people create or performance create or partnerships create"}
+### Import a spreadsheet {#settings-imports-run needs="people create or performance create or partnerships create or expenses create"}
 
 1. Press **Start Import**. **Import Records** opens.
 2. On **Upload**, choose **What To Import**. You only see the imports your role may run.
@@ -860,6 +860,9 @@ its error file.
    kept. A signed or active row becomes a partner, the rest leads. **Partnership Returns** imports a
    month's returns for each deal, by its deal number, or its partner and deal title; it needs See
    Commission and Returns.
+   {needs="expenses create, cap expenses.finance"} **Expenses Workbook** imports paid expenses from
+   the workbook **Download Workbook** gives, or MyCity's old expenditure sheet as it is kept.
+   **Import Workbook** on [Expenses · Disbursements](/expenses?tab=disbursements) opens it.
 6. **Blank Sheet** downloads a sheet with the right columns and notes.
 7. Drop your file on **Drop files here, or browse**, or press it to pick one. Excel up to 10 MB, or
    CSV up to 5 MB. Press **Next** once its name shows; before that it says *Upload a sheet first*.
@@ -870,14 +873,17 @@ its error file.
    **Required** names the fields that need a column, each marked once one fills it. Press
    **Next**. If one still has no column, **Map** stays open and says which, such as *Choose a
    column for Designation*.
-9. {needs="partnerships create"} On **Map Values**, each value of a list, person or city column
+9. {needs="partnerships create or expenses create"} On **Map Values**, each value of a list, person or city column
    shows once, with how many rows hold it, such as *Mr. John (2)*. Each starts at what the hub
    matched. Pick the right one, **Create** it, or **Leave Empty**. A city is picked from the
    address search. Press **Next**. Your choices are kept for the next file with the same columns.
+   {needs="expenses create, cap expenses.finance"} On an expenses workbook, **Suggest Categories**
+   picks a category for each description left empty; check each one before **Next**.
 10. **Preview** shows what would happen: how many rows **To Create**, **To Update**, **Unchanged**
     and with **Problems**. On a computer, choose **Problems** or **Changes** under **Show** to read
     the rows. On a phone, press **Download Errors** to read them in the sheet. Nothing is saved yet.
-    **Every Row Is Fine** under **Problems** means nothing needs fixing. Press **Next**.
+    **Every Row Is Fine** under **Problems** means nothing needs fixing. A row that needs your word
+    shows **Keep File** and **Keep Hub**: press one, and the preview runs again. Press **Next**.
 11. On **Commit**, tick any new value to create, such as a new department.
 12. If some rows have problems, switch on **Commit Valid Rows** to save the others.
 13. Press **Commit Import**. A message such as *12 created, 3 updated* confirms it, and the bell
@@ -921,6 +927,20 @@ run it. Pressed before the list of imports has loaded, the window waits for it.
 A record already in the hub, by its name, website or contact email, is left as it is. Importing the
 same tracker again makes nothing twice.
 
+### When an expenses workbook row waits {#settings-imports-expenses needs="expenses create, cap expenses.finance"}
+
+| The message | What it means | What to do |
+|---|---|---|
+| **This is not the expenses workbook: no sheet has Date Paid, Paid To, Description and Amount** | The file chosen is not the workbook | Choose the workbook or the expenditure sheet |
+| *Amount differs: EXP-0012 holds ₦45,000.00, the file ₦47,000.00* | The row is in the hub with another amount | Press **Keep File** to change the hub, or **Keep Hub** |
+| *Same payee and amount as EXP-0005* | It looks like a request raised in the hub | Press **Keep Hub** to leave it out, or **Keep File** to import it |
+| *Change it on the hub: EXP-0005 holds ₦15,000.00* | A request raised in the hub, or Payroll's salaries | Change the amount on the hub, or in the file |
+| *Already recorded by Payroll as EXP-0460* | That month's salaries came from Payroll | Nothing: the row is left alone |
+| *Date read as 4 December 2025* | The sheet held the day and month swapped | Check the date |
+| *Same date, payee and amount as row 14* | Two rows alike in one file | Delete one if it was typed twice |
+
+A row already in the hub is counted as **Unchanged** and never entered twice.
+
 ### When a performance workbook is refused {#settings-imports-performance needs="performance create"}
 
 | The message | What it means | What to do |
@@ -950,10 +970,10 @@ same tracker again makes nothing twice.
    **Status** and **Problem** column on each row. Correct the rows and import them again.
 3. On an unfinished import (**Uploaded**, **Mapped** or **Previewed**) you may run, press
    **Continue**: **Import Records** opens at **Map**, or at **Preview** for one previewed.
-4. {needs="people create or performance create or partnerships create"} On a **Committed** import
+4. {needs="people create or performance create or partnerships create or expenses create"} On a **Committed** import
    you may run, press **Revert**, then **Revert Import** to confirm. Records it created are archived
    or removed, and records it changed go back.
-5. {needs="people create or performance create or partnerships create"} A message such as *12 archived, 3 put back*
+5. {needs="people create or performance create or partnerships create or expenses create"} A message such as *12 archived, 3 put back*
    confirms it, and the bell says **Your import was undone**.
 
 | The message | What it means | What to do |
