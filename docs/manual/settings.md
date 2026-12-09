@@ -937,7 +937,8 @@ same tracker again makes nothing twice.
 | *Change it on the hub: EXP-0005 holds ₦15,000.00* | A request raised in the hub, or Payroll's salaries | Change the amount on the hub, or in the file |
 | *Already recorded by Payroll as EXP-0460* | That month's salaries came from Payroll | Nothing: the row is left alone |
 | *Date read as 4 December 2025* | The sheet held the day and month swapped | Check the date |
-| *Same date, payee and amount as row 14* | Two rows alike in one file | Delete one if it was typed twice |
+| *Date Paid is after today* | The date is later than today | Correct the year |
+| *Same date, payee, amount and description as row 14* | Two rows alike in one file | Delete one if it was typed twice |
 
 A row already in the hub is counted as **Unchanged** and never entered twice.
 

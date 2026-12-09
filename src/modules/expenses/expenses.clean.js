@@ -67,16 +67,18 @@ const SLACK = 10;
  * Real date cells a sheet read month-first ("04/12/25" kept as 12 April), put back. A sheet is kept
  * in the order things were paid, so a real date cell whose day is 12 or less, that sits out of order
  * between the dates around it, and whose swapped day and month would fit there, is read swapped.
- * Typed dates are never touched. Mutates nothing.
+ * Typed dates are never touched. A date after today is never taken as a neighbour (a typo such as
+ * 28/6/28 would throw every date after it out of order), and a real date cell after today is read
+ * swapped where that fits. Mutates nothing.
  * @param {Array<{date: string|null, real: boolean}>} dates  in sheet order
  * @returns {Array<{date: string|null, swapped: boolean}>}
  */
-function repairDates(dates) {
+function repairDates(dates, today = lagos.today()) {
   const out = dates.map((d) => ({ date: d.date, swapped: false }));
   const near = (i, step) => {
     for (let j = i + step; j >= 0 && j < dates.length; j += step) {
       const d = out[j].date;
-      if (d && (!dates[j].real || !swapped(d))) return d;
+      if (d && d <= today && (!dates[j].real || !swapped(d))) return d;
     }
     return null;
   };
@@ -90,7 +92,7 @@ function repairDates(dates) {
     if (!before && !after) continue;
     const fits = (iso) =>
       (!before || dayNumber(iso) >= dayNumber(before) - SLACK) && (!after || dayNumber(iso) <= dayNumber(after) + SLACK);
-    if (!fits(d.date) && fits(other)) out[i] = { date: other, swapped: true };
+    if ((!fits(d.date) || d.date > today) && fits(other) && other <= today) out[i] = { date: other, swapped: true };
   }
   return out;
 }

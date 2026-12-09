@@ -38,6 +38,7 @@ const { AppError } = require("../../shared/errors");
 const m = require("../../shared/money/money");
 const repo = require("./expenses.repo");
 const clean = require("./expenses.clean");
+const lagos = require("../../shared/time/lagos");
 const categories = require("../expense_categories/expense_categories.service");
 
 /** A reference a download gave a new row: the download's number and the row's place (W0012-001). */
@@ -219,12 +220,14 @@ function extract(sheets) {
       return true;
     });
     const dates = kept.map((r) => clean.readCellDate(r.dateCell));
+    const today = lagos.today();
     const repaired = t.kind === "legacy" ? clean.repairDates(dates) : dates.map((d) => ({ date: d.date, swapped: false }));
     kept.forEach((r, i) => {
       const date = repaired[i].date;
       const cleaned = clean.cleanPurpose(r.description);
       const checks = [];
       if (repaired[i].swapped) checks.push(`Date read as ${longDate(date)}`);
+      else if (date && date > today) checks.push("Date Paid is after today");
       out.push({
         ref: r.ref,
         paid_on: date || (cellText(r.dateCell) ? String(r.dateCell instanceof Date ? r.dateCell.toISOString().slice(0, 10) : clean.tidy(r.dateCell)) : null),
@@ -256,9 +259,10 @@ function extract(sheets) {
       seen.set(base, n);
       row.row_key = clean.fingerprint({ paid_on: row.paid_on, payee: row.fold.payee, description: row.fold.description, occurrence: n });
     }
-    const key = `${row.paid_on}|${normalise(row.payee_name)}|${row.amount}`;
+    // Alike means the same description too: three payments to one person on one day for three events are real.
+    const key = `${row.paid_on}|${normalise(row.payee_name)}|${row.amount}|${normalise(row.fold.description)}`;
     if (row.paid_on && row.payee_name && row.amount) {
-      if (alike.has(key)) row.checks.push(`Same date, payee and amount as row ${alike.get(key)}`);
+      if (alike.has(key)) row.checks.push(`Same date, payee, amount and description as row ${alike.get(key)}`);
       else alike.set(key, rowNumber);
     }
   });

@@ -32,6 +32,19 @@ describe("Date Paid", () => {
     ]);
     expect(clean.repairDates([{ date: "2026-05-03", real: false }, { date: "2026-03-06", real: false }])[0].swapped).toBe(false);
   });
+
+  test("a typed date after today is never a neighbour, and a real date cell after today is read swapped where it fits", () => {
+    const cells = [
+      { date: "2026-06-24", real: false },
+      { date: "2028-06-28", real: false }, // "28/6/28", a typo for 2026
+      { date: "2026-01-07", real: true }, // 1 July read month-first
+      { date: "2026-06-07", real: true }, // 6 July
+      { date: "2026-07-14", real: false },
+    ];
+    expect(clean.repairDates(cells, "2026-12-09").map((d) => d.date)).toEqual(["2026-06-24", "2028-06-28", "2026-07-01", "2026-07-06", "2026-07-14"]);
+    const ahead = [{ date: "2026-11-11", real: false }, { date: "2026-12-11", real: true }, { date: "2026-11-20", real: false }];
+    expect(clean.repairDates(ahead, "2026-12-09")[1]).toEqual({ date: "2026-11-12", swapped: true });
+  });
 });
 
 describe("Description as a purpose", () => {
@@ -107,11 +120,25 @@ describe("the workbook, as the importer reads it", () => {
     expect(rows[0]).toMatchObject({ paid_on: "2026-01-31", payee_name: "Favour", payee_type: "staff", department: "Marketing/Sales", category: "Travel and Transport", purpose: "Transport · Polo Club", amount: "27700.00", payment_method: "BANK TRANSFER" });
     expect(rows[1].payee_name).toBe("Ebuka");
     expect(rows[2].department).toBeNull();
-    expect(rows[2].checks).toBe("Same date, payee and amount as row 3");
+    expect(rows[2].checks).toBe("Same date, payee, amount and description as row 3");
     expect(rows[3]).toMatchObject({ category: "Branded Items and Printing", project: "SPRING CAMPAIGN", note: "Paid in full" });
     expect(rows[4]).toMatchObject({ payee_name: "Kola", payee_type: null, category: "Accommodation and Meals" });
     expect(notes[0]).toBe("Read 2026, Projects, Sheet4");
     expect(notes.join(" ")).toMatch(/1 title and total rows were skipped/);
+  });
+
+  test("payments alike in date, payee and amount but not description are not flagged; a date after today is", () => {
+    const sheet = {
+      name: "2026",
+      rows: [
+        [null, "DATE OF PAYMENT", "PAID TO", "DEPARTMENT", "PAYMENT METHOD", "DESCRIPTION", "CATEGORY", "AMOUNT"],
+        [null, "28/11/26", "Obi Nwoye", "N/A", "BANK TRANSFER", "DTT payment for Laughter Fest", "DTT", 45000],
+        [null, "28/11/26", "Obi Nwoye", "N/A", "BANK TRANSFER", "DTT payment for Felabration", "DTT", 45000],
+        [null, "28/6/38", "The Team", "HR", "BANK TRANSFER", "Staff salary June", "Staff", 900000],
+      ],
+    };
+    const { rows } = extract([sheet]);
+    expect(rows.map((r) => r.checks)).toEqual([null, null, "Date Paid is after today"]);
   });
 
   test("each row with no Ref has its own fingerprint; the same payee, day and words twice are two", () => {

@@ -385,7 +385,10 @@ A second, quicker way to record many paid expenses at once, open at any time, be
    real date cells Google Sheets read month-first ("04/12/25" kept as 12 April): a date cell whose
    day is 12 or less and which sits out of order between its neighbours, where its day and month
    swapped would fit, is read swapped, and the row says so ("Read as 4 December 2025"). A typed date
-   is day-first; one that cannot be read is the row's error, never a guess.
+   is day-first; one that cannot be read is the row's error, never a guess. A date after today is
+   never taken as a neighbour (MyCity's sheet held "28/6/28" for 2026, which put a month of July
+   rows out of order behind it), a real date cell after today is read swapped where that fits, and
+   a row still dated after today says so ("Date Paid is after today").
 5. **Names are cleaned, and the original kept** (`expenses.clean.js`):
    - **Description** becomes the request's purpose in one pattern, *What · Where or event*:
      spaces and capitals tidied (sentence case for a cell in capitals), common misspellings fixed
@@ -416,8 +419,9 @@ A second, quicker way to record many paid expenses at once, open at any time, be
    budget line found and recounted as a payment's is (§6.6). It is recorded, not requested: it is not
    in the importer's My Requests or its cards, and never a possible duplicate of a request (§6.8);
    Disbursements lists it under **Recorded**. Inside one file, rows with the same
-   date, payee and amount are flagged on the preview ("Same date, payee and amount as row 14") and
-   still imported unless the person deletes one: three people paid ₦35,000 each on one day is real.
+   date, payee, amount and description are flagged on the preview ("Same date, payee, amount and
+   description as row 14") and still imported unless the person deletes one; one person paid
+   ₦45,000 three times on one day for three events is not flagged.
 7. **A changed amount, or a likely duplicate, waits for the person.** A row whose match in the hub
    holds another amount is refused until the person picks, on that row, **Keep File** (the hub's
    record takes the file's amount and is recounted) or **Keep Hub** (the row is left alone). A new
@@ -719,6 +723,7 @@ None.
 ## 14 · Change log
 
 - 09/12/2026 · JP · Appendix A PR 2, the screens: Download Workbook and Import Workbook on Disbursements, its Recorded list (help on Recorded in place of a help on Download Workbook: a button carries no help term), the Recorded Expense modal (From Workbook, From Payroll, As Typed), New Request's categories `requestable` (Salaries left out), Salaries read Payroll Only on Categories, Suggest Categories on Map Values, Keep File and Keep Hub on the preview (on a computer; a phone downloads the errors, as for every import) (§10.1, §10.2); the mock and the User Guide.
+- 09/12/2026 · JP · From MyCity's sheet on staging, §6.9 rules 4 and 6: a date after today is never a neighbour when dates are repaired, and a row dated after today says so; rows alike in one file must share their description too (23 notes on her sheet became 3, each a true repeat).
 - 09/12/2026 · JP · From JBS Praxis's decisions of 09/12/2026 (handoff decisions 18 to 23, replacing decision 11): MyCity's expenditure sheet is imported and the expenses workbook stays a second way in, at any time (§1, §2, §6.9): Download Workbook gives every expense in the hub in a locked, branded workbook whose new rows number themselves; Import Workbook reads it and the old sheet, repairs swapped dates, cleans descriptions, payees and categories (keyword rules, then Suggest Categories on Fast), and enters nothing twice (Ref, then fingerprint; a changed amount or a likely duplicate waits for Keep File or Keep Hub). Salaries is a reserved category and each month's net pay is recorded when Payroll marks the month paid (§6.7 rule 4, §6.10). Migration 8050, seed 8102 (§4), three routes (§5), four events (§7), the AI feature (§9), the screens' lines (§10.1, built in Appendix A PR 2), edge cases (§11).
 
 - 07/12/2026 · JP · Read Invoice and the disbursement receipt's reading treat a file the vault refused (`foundation.md` §11) as unreadable, as they do an infected one. No screen changed.
