@@ -396,6 +396,7 @@ function PaidTable({ list, onPick, help }: { list: ReturnType<typeof usePaged<"G
 
 function PaidCard({ d, close }: { d: Disbursement; close: () => void }) {
   const modal = useModal();
+  const id = d.disbursement_id;
   return (
     <Card>
       <CardHeader record title={`${d.number}, ${d.request_number}`} right={d.reference_missing ? <Pill tone="err">Reference Missing</Pill> : <Pill tone="ok">Paid</Pill>} />
@@ -410,9 +411,9 @@ function PaidCard({ d, close }: { d: Disbursement; close: () => void }) {
           ["Receipt", d.receipt ? <Button key="rc" size="sm" icon="doc" onClick={() => saveFile(`/api/v1/documents/${d.receipt!.document_id}/content`, d.receipt!.file_name)}>Open Receipt</Button> : "None"],
         ]}
       />
-      {d.reference_missing && (
+      {d.reference_missing && id && (
         <div className="mt-3">
-          <Button variant="primary" onClick={async () => { close(); modal.open({ title: "Add Reference", body: (c) => <ReferenceForm id={d.disbursement_id} close={c} /> }); }}>Add Reference</Button>
+          <Button variant="primary" onClick={async () => { close(); modal.open({ title: "Add Reference", body: (c) => <ReferenceForm id={id} close={c} /> }); }}>Add Reference</Button>
         </div>
       )}
     </Card>
