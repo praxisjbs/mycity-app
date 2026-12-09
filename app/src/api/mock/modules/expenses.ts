@@ -40,7 +40,7 @@ interface Req {
   payment_method?: ExpenseRequest["payment_method"]; note?: string | null;
 }
 interface Req2 { id: string; number: string; by: string; status: Requisition["status"]; wid: string; submitted_at: string; approved_at: string | null; rejected_at: string | null }
-interface Pay extends Omit<Disbursement, "request_number" | "purpose" | "reference_missing"> { by: string }
+interface Pay extends Omit<Disbursement, "request_number" | "purpose" | "reference_missing" | "source"> { by: string }
 interface Cat { id: string; name: string; type: ExpenseCategory["type"]; description: string | null; active: boolean; created_at: string; reserved?: ExpenseCategory["reserved"] }
 interface BLine { id: string; category_id: string; amount: string }
 interface Bud { id: string; number: string; department: string; year: number; lines: BLine[]; changes: BudgetChange[]; approved_at: string }
@@ -680,12 +680,18 @@ route("POST /api/v1/requisitions/:id/remove", (req) => {
 const payOut = (d: Pay): Disbursement => {
   const r = find(d.expense_request_id)!;
   const { by: _by, ...rest } = d;
-  return { ...rest, request_number: r.number, purpose: r.purpose, reference_missing: d.payment_reference === null };
+  return { ...rest, source: "hub", request_number: r.number, purpose: r.purpose, reference_missing: d.payment_reference === null };
 };
+/** An expense recorded as paid outside the hub as a row of the Paid list: the request's number, no reference. */
+const recordedOut = (r: Req): Disbursement => ({
+  disbursement_id: null, source: r.source === "payroll" ? "payroll" : "workbook", number: r.number, expense_request_id: r.id, request_number: r.number, purpose: r.purpose,
+  recipient_type: r.payee_type, recipient_name: r.payee_name ?? "", bank_name: null, account_name: null, account_number: null, amount: r.amount,
+  payment_reference: null, reference_missing: false, receipt: null, paid_on: r.disbursed_at ? r.disbursed_at.slice(0, 10) : null, paid_at: r.disbursed_at, processed_by: name(r.requester),
+});
 route("GET /api/v1/disbursements", (req) =>
   finance(req.user!)
-    ? paged(PAYS.map(payOut), req, { search: (d) => [d.number, d.request_number, d.payment_reference, d.recipient_name], filters: { reference_missing: (d, v) => String(d.reference_missing) === v },
-        sort: { paid_at: (a, b) => String(b.paid_at).localeCompare(String(a.paid_at)), amount: (a, b) => k(a.amount) - k(b.amount), number: (a, b) => a.number.localeCompare(b.number) } })
+    ? paged([...PAYS.map(payOut), ...(req.query.recorded === "true" ? REQS.filter((r) => (r.source ?? "hub") !== "hub" && r.status === "disbursed").map(recordedOut) : [])], req, { search: (d) => [d.number, d.request_number, d.payment_reference, d.recipient_name], filters: { reference_missing: (d, v) => String(d.reference_missing) === v, recorded: (d, v) => v === "true" || d.source === "hub" },
+        sort: { paid_at: (a, b) => String(b.paid_at).localeCompare(String(a.paid_at)), paid_on: (a, b) => String(b.paid_on).localeCompare(String(a.paid_on)), amount: (a, b) => k(a.amount) - k(b.amount), number: (a, b) => a.number.localeCompare(b.number) } })
     : fail(403, "CAPABILITY_REQUIRED", "You cannot open the disbursements"),
 );
 route("POST /api/v1/disbursements", (req) => {

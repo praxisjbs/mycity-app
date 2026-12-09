@@ -18,7 +18,7 @@ import {
   ActionGroup, Button, Card, CardHeader, DataView, DateField, EmptyState, ErrorState, ExportButton, Field, formatDate, formatDateTime, formatMoneyShort, FormFooter, Grid, HelpTerm,
   KeyValue, KpiCard, ListDetail, LoadingRows, Money, MoneyField, PageHeader, Pager, Pill, SelectField, TextAreaField, TextField, toast, todayIso, toMoneyString, useConfirm, useContractForm, useModal, UploadField,
 } from "@mycity/ui";
-import { asTyped, DecisionForm, OwnActions, refreshAll, RequestCard, say, stagePill, useFinance, useRaise } from "./parts";
+import { asTyped, DecisionForm, OwnActions, refreshAll, RequestCard, say, SOURCE, stagePill, useFinance, useRaise } from "./parts";
 import { Projects } from "./Projects";
 
 /**
@@ -305,12 +305,10 @@ function Disbursements() {
   const finance = useFinance();
   const waiting = usePaged("GET /api/v1/expenses", { filters: { status: "authorised" }, enabled: finance });
   const missing = usePaged("GET /api/v1/disbursements", { filters: { reference_missing: "true" }, enabled: finance });
-  const paid = usePaged("GET /api/v1/disbursements", { sort: "-paid_at", enabled: finance });
-  const recorded = usePaged("GET /api/v1/expenses", { filters: { recorded: "true" }, sort: "-submitted_at", enabled: finance });
+  const paid = usePaged("GET /api/v1/disbursements", { filters: { recorded: "true" }, sort: "-paid_on", enabled: finance });
   const { navigate } = useRouter();
   const [picked, setPicked] = useState<Disbursement | null>(null);
   const [request, setRequest] = useState<string | null>(null);
-  const [kept, setKept] = useState<string | null>(null);
   if (!finance) return closed("Disbursements", "Operations & People record payments.");
   const record = (r: ExpenseRow) => modal.open({ title: `Pay ${r.number}`, body: (c) => <RecordForm request={r} close={c} /> });
   const actions = (r: ExpenseRequest) => (
@@ -363,34 +361,9 @@ function Disbursements() {
         className="mt-3"
         open={picked !== null}
         onClose={() => setPicked(null)}
-        title="Disbursement"
-        list={<PaidTable list={paid} onPick={setPicked} />}
-        detail={picked && <PaidCard d={picked} close={() => setPicked(null)} />}
-      />
-      <ListDetail
-        layout="modal"
-        className="mt-3"
-        open={kept !== null}
-        onClose={() => setKept(null)}
-        title="Recorded Expense"
-        list={
-          <PagedTable<ExpenseRow>
-            title={<HelpTerm help="Paid expenses brought in from the workbook or recorded by Payroll.">Recorded</HelpTerm>}
-            list={recorded}
-            rowKey={(r) => r.expense_request_id}
-            noun="expense"
-            search="Search expenses"
-            onRowClick={(r) => setKept(r.expense_request_id)}
-            empty={{ title: "Nothing Recorded", text: "Imported expenses and salaries appear here." }}
-            columns={[
-              { key: "n", label: "Reference", render: (r) => <span className="font-semibold">{r.number}</span> },
-              { key: "p", label: "Purpose", render: (r) => r.purpose },
-              { key: "d", label: "Paid On", desktop: true, render: (r) => (r.submitted_at ? formatDate(r.submitted_at) : "") },
-              { key: "a", label: "Amount", align: "n", render: (r) => <Money value={r.amount} /> },
-            ]}
-          />
-        }
-        detail={kept && <RequestCard id={kept} />}
+        title={picked && picked.source !== "hub" ? "Recorded Expense" : "Disbursement"}
+        list={<PaidTable list={paid} onPick={setPicked} help />}
+        detail={picked && (picked.source === "hub" ? <PaidCard d={picked} close={() => setPicked(null)} /> : <RequestCard id={picked.expense_request_id} />)}
       />
     </>
   );
@@ -400,14 +373,14 @@ function MissingRecords() {
   return <PaidTable list={usePaged("GET /api/v1/disbursements", { filters: { reference_missing: "true" } })} />;
 }
 
-function PaidTable({ list, onPick }: { list: ReturnType<typeof usePaged<"GET /api/v1/disbursements">>; onPick?: (d: Disbursement) => void }) {
+function PaidTable({ list, onPick, help }: { list: ReturnType<typeof usePaged<"GET /api/v1/disbursements">>; onPick?: (d: Disbursement) => void; help?: boolean }) {
   return (
     <PagedTable<Disbursement>
-      title="Paid"
+      title={help ? <HelpTerm help="Transfers the hub made, and expenses recorded as paid from the workbook or Payroll.">Paid</HelpTerm> : "Paid"}
       list={list}
       search="Search references"
-      rowKey={(d) => d.disbursement_id}
-      noun="disbursement"
+      rowKey={(d) => d.disbursement_id ?? d.expense_request_id}
+      noun="payment"
       onRowClick={onPick}
       empty={{ title: "Nothing Paid Yet", text: "Recorded transfers show here." }}
       columns={[
@@ -415,7 +388,7 @@ function PaidTable({ list, onPick }: { list: ReturnType<typeof usePaged<"GET /ap
         { key: "p", label: "Payee", render: (d) => d.recipient_name },
         { key: "a", label: "Amount", align: "n", render: (d) => <Money value={d.amount} /> },
         { key: "d", label: "Paid On", render: (d) => (d.paid_on ? formatDate(d.paid_on) : "Not set"), desktop: true },
-        { key: "r", label: <HelpTerm help="The bank's transaction ID for this transfer.">Bank Reference</HelpTerm>, render: (d) => (d.reference_missing ? <Pill tone="err">Reference Missing</Pill> : <span className="font-mono text-xs">{d.payment_reference}</span>) },
+        { key: "r", label: <HelpTerm help="The bank's transaction ID for this transfer.">Bank Reference</HelpTerm>, render: (d) => (SOURCE[d.source] ? <Pill tone="info">{SOURCE[d.source]}</Pill> : d.reference_missing ? <Pill tone="err">Reference Missing</Pill> : <span className="font-mono text-xs">{d.payment_reference}</span>) },
       ]}
     />
   );
@@ -423,6 +396,7 @@ function PaidTable({ list, onPick }: { list: ReturnType<typeof usePaged<"GET /ap
 
 function PaidCard({ d, close }: { d: Disbursement; close: () => void }) {
   const modal = useModal();
+  const id = d.disbursement_id;
   return (
     <Card>
       <CardHeader record title={`${d.number}, ${d.request_number}`} right={d.reference_missing ? <Pill tone="err">Reference Missing</Pill> : <Pill tone="ok">Paid</Pill>} />
@@ -437,9 +411,9 @@ function PaidCard({ d, close }: { d: Disbursement; close: () => void }) {
           ["Receipt", d.receipt ? <Button key="rc" size="sm" icon="doc" onClick={() => saveFile(`/api/v1/documents/${d.receipt!.document_id}/content`, d.receipt!.file_name)}>Open Receipt</Button> : "None"],
         ]}
       />
-      {d.reference_missing && (
+      {d.reference_missing && id && (
         <div className="mt-3">
-          <Button variant="primary" onClick={async () => { close(); modal.open({ title: "Add Reference", body: (c) => <ReferenceForm id={d.disbursement_id} close={c} /> }); }}>Add Reference</Button>
+          <Button variant="primary" onClick={async () => { close(); modal.open({ title: "Add Reference", body: (c) => <ReferenceForm id={id} close={c} /> }); }}>Add Reference</Button>
         </div>
       )}
     </Card>

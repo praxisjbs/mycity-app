@@ -166,6 +166,7 @@ icon: spark
 2. Fill in its blank rows, then press **Import Workbook** and upload it.
 3. Press **Keep File** or **Keep Hub** on any row that asks, then **Commit Import**. Read
    [Bring in expenses from the workbook](#expenses-workbook).
+4. Find them in **Paid**, marked **From Workbook**, beside every payment made in the hub.
 
 ## Set a Department's Head {#qs-department-head role="People & HR" icon=building screen=people/departments needs="people edit"}
 

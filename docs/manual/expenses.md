@@ -173,8 +173,8 @@ marks:
 
 ## Disbursements {#expenses-disbursements screen=expenses/disbursements icon=wallet}
 
-Disbursements lists requests the CEO approved, **Waiting to Pay**, and those **Paid**. **Recorded**
-lists paid expenses brought in from the expenses workbook, and each month's salaries from Payroll.
+Disbursements lists requests the CEO approved, **Waiting to Pay**, and everything **Paid**: the hub's
+own transfers, and the paid expenses brought in from the expenses workbook or recorded by Payroll.
 
 ![Disbursements](shot:expenses-disbursements)
 
@@ -226,10 +226,10 @@ expenditure sheet imports the same way.
 
 ### See what was recorded {#expenses-recorded needs="expenses view, cap expenses.finance"}
 
-1. Open [Expenses · Disbursements](/expenses?tab=disbursements) and press an expense under
-   **Recorded**.
-2. It reads **From Workbook** or **From Payroll**, with its **Paid On** day. **As Typed** shows a
-   description as the sheet first had it.
+1. Open [Expenses · Disbursements](/expenses?tab=disbursements). Under **Paid**, a recorded expense
+   reads **From Workbook** or **From Payroll** where a transfer shows its bank reference.
+2. Press it. It opens with its **Paid On** day. **As Typed** shows a description as the sheet first
+   had it.
 
 Salaries are recorded once a month, when Payroll marks the month paid: the month's net pay as one
 expense under **Salaries**.

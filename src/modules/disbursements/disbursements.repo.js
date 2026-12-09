@@ -12,7 +12,7 @@ const { scopeClause } = require("../../shared/rbac/scope");
 const expensesRepo = require("../expenses/expenses.repo");
 
 const ROWS = `
-  SELECT ds.disbursement_id, ds.number, ds.expense_request_id, er.number AS request_number, er.purpose,
+  SELECT ds.disbursement_id, 'hub'::text AS source, ds.number, ds.expense_request_id, er.number AS request_number, er.purpose,
          ds.recipient_type, ds.recipient_name, ds.bank_name, ds.account_name, ds.account_number, ds.amount,
          ds.payment_reference, (ds.payment_reference IS NULL) AS reference_missing,
          CASE WHEN doc.document_id IS NULL THEN NULL ELSE json_build_object(
@@ -28,13 +28,33 @@ const ROWS = `
     LEFT JOIN app_user pu ON pu.user_id = ds.processed_by
     LEFT JOIN employee pe ON pe.employee_id = pu.employee_id`;
 
-const OUT = `v.disbursement_id, v.number, v.expense_request_id, v.request_number, v.purpose, v.recipient_type,
+/**
+ * An expense recorded as paid outside the hub (the workbook, Payroll) as a row of the Paid list: no
+ * disbursement of its own, the request's number, paid on the day it was paid, never Reference Missing.
+ */
+const RECORDED = `
+  SELECT NULL::uuid AS disbursement_id, er.source, er.number, er.expense_request_id, er.number AS request_number, er.purpose,
+         COALESCE(er.payee_type, 'vendor') AS recipient_type, COALESCE(er.payee_name, '') AS recipient_name,
+         NULL::text AS bank_name, NULL::text AS account_name, NULL::text AS account_number, er.amount,
+         NULL::text AS payment_reference, false AS reference_missing, NULL::json AS receipt,
+         (er.disbursed_at AT TIME ZONE 'Africa/Lagos')::date AS paid_on, er.disbursed_at AS paid_at,
+         NULLIF(btrim(COALESCE(re.first_name, '') || ' ' || COALESCE(re.last_name, '')), '') AS processed_by,
+         er.employee_id, NULL::uuid AS receipt_document_id,
+         search_fold(er.number || ' ' || er.purpose || ' ' || COALESCE(er.payee_name, '')) AS haystack
+    FROM expense_request er
+    LEFT JOIN employee re ON re.employee_id = er.employee_id
+   WHERE er.source <> 'hub' AND er.status = 'disbursed'`;
+
+const OUT = `v.disbursement_id, v.source, v.number, v.expense_request_id, v.request_number, v.purpose, v.recipient_type,
   v.recipient_name, v.bank_name, v.account_name, v.account_number, v.amount, v.payment_reference,
   v.reference_missing, v.receipt, v.paid_on, v.paid_at, v.processed_by`;
 
-const SORTS = { paid_at: "v.paid_at", amount: "v.amount", number: "v.number" };
+const SORTS = { paid_at: "v.paid_at", paid_on: "v.paid_on", amount: "v.amount", number: "v.number" };
 
-/** One page of disbursements within the reader's scope (on the request's requester), newest first unless sorted. */
+/**
+ * One page of disbursements within the reader's scope (on the request's requester), newest first
+ * unless sorted; with `recorded`, the expenses recorded as paid outside the hub among them.
+ */
 function list(db, query, scope) {
   const params = [query.reference_missing === undefined ? null : query.reference_missing, query.q || null];
   const s = scopeClause(scope, { column: "v.employee_id" }, params);
@@ -42,11 +62,11 @@ function list(db, query, scope) {
   return pageQuery(
     db,
     `SELECT ${OUT}, ${TOTAL_COL}
-       FROM (${ROWS}) v
+       FROM (${ROWS}${query.recorded ? ` UNION ALL ${RECORDED}` : ""}) v
       WHERE ($1::boolean IS NULL OR v.reference_missing = $1)
         AND ($2::text IS NULL OR v.haystack LIKE '%' || search_fold($2) || '%')
         ${s.and}
-      ORDER BY ${orderBy(q, SORTS, "v.disbursement_id")}`,
+      ORDER BY ${orderBy(q, SORTS, "v.expense_request_id")}`,
     params,
     q,
   );

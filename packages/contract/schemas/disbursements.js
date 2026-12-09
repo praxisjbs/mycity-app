@@ -17,9 +17,18 @@ const flag = z.enum(["true", "false"]).transform((v) => v === "true");
 /** A bank's transaction reference as the bank prints it. */
 const reference = text(100);
 
+/**
+ * A row of the Paid list: a transfer the hub made (`hub`), or, asked with `recorded=true`, an expense
+ * recorded as paid outside the hub (`workbook`, `payroll`), which has no disbursement of its own: its
+ * number is the request's, and it has no bank reference and is never Reference Missing
+ * (docs/guides/expenses.md §10.1, JBS Praxis 09/12/2026).
+ */
+const DisbursementSource = z.enum(["hub", "workbook", "payroll"]);
+
 const Disbursement = z
   .object({
-    disbursement_id: uuid,
+    disbursement_id: uuid.nullable(),
+    source: DisbursementSource,
     number: z.string(),
     expense_request_id: uuid,
     request_number: z.string(),
@@ -40,8 +49,8 @@ const Disbursement = z
   .strict();
 
 const DisbursementListQuery = listQuery(
-  { reference_missing: flag.optional() },
-  ["paid_at", "amount", "number"],
+  { reference_missing: flag.optional(), recorded: flag.optional() },
+  ["paid_at", "paid_on", "amount", "number"],
 );
 const DisbursementPage = Paged(Disbursement);
 
@@ -114,6 +123,7 @@ const TABLES = {
       purpose: "expense_request.purpose",
       reference_missing: "payment_reference IS NULL",
       receipt: "the document behind receipt_document_id",
+      source: "hub for a transfer; the request's source for an expense recorded as paid outside the hub",
     },
   },
   DisbursementListQuery: { table: null, reason: "list controls for the disbursements" },
@@ -129,6 +139,7 @@ const TABLES = {
 module.exports = {
   TABLES,
   Disbursement,
+  DisbursementSource,
   DisbursementListQuery,
   DisbursementSummaryBy,
   DisbursementSummaryQuery,
