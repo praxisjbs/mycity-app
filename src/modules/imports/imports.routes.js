@@ -63,6 +63,11 @@ route(router, "put", "/:id/values",
     summary: "Set what each value maps to" },
   controller.setValues);
 
+route(router, "put", "/:id/choices",
+  { body: c.imports.ImportChoices, response: c.imports.ImportBatch, self: true,
+    summary: "Keep the answer on each row that asks" },
+  controller.setChoices);
+
 route(router, "post", "/:id/preview",
   { body: c.imports.ImportRun, response: c.imports.ImportResult, self: true,
     summary: "Run the import and roll it back" },

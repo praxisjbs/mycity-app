@@ -278,6 +278,17 @@ const ACTIONS = Object.freeze({
     chosen_at: "2026-11-05",
     built: true,
   }),
+  // Suggest Categories on the expenses workbook import's Map Values (docs/guides/expenses.md §6.9
+  // rule 5, §9): the descriptions the keyword rules could not place, 25 at a time.
+  "expense-workbook-categorise": Object.freeze({
+    label: "Suggest Categories",
+    module: "expenses",
+    job: "fast",
+    personal_data: true,
+    chosen_by: "JP",
+    chosen_at: "2026-12-09",
+    built: true,
+  }),
   "integration-test": Object.freeze({
     label: "Connection Test",
     module: "integrations",

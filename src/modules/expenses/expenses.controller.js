@@ -5,7 +5,7 @@
  * details are masked for a reader without `employee.bank`, never on the requester's own request.
  */
 const { pool } = require("../../config/db");
-const { ok, created } = require("../../shared/http/respond");
+const { ok, created, accepted } = require("../../shared/http/respond");
 const { sendPaged } = require("../../shared/http/paged");
 const { scopeOf } = require("../../shared/rbac/scope");
 const { maskForUser } = require("../../shared/rbac/field-mask");
@@ -48,6 +48,11 @@ module.exports = {
   readInvoice: async (req, res) => ok(res, await assist.readInvoice(req.user, body(req))),
 
   suggestCategory: async (req, res) => ok(res, await assist.suggestCategory(req.user, body(req))),
+
+  requestWorkbook: async (req, res) => accepted(res, await require("./expenses.workbook").requestWorkbook(withActor(req))),
+
+  suggestWorkbookCategories: async (req, res) =>
+    ok(res, await require("./expenses.workbook-ai").suggestCategories(req.user, body(req))),
 
   history: async (req, res) => sendPaged(res, await service.history(req.user, scopeOf(req), id(req), req.validated.query)),
 

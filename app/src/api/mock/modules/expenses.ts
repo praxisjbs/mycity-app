@@ -145,6 +145,7 @@ function detail(r: Req, u: string): ExpenseRequest {
     lines: r.lines.map((l, i) => ({ expense_request_line_id: l.id, position: i + 1, description: l.description, quantity: l.quantity, unit_price: l.unit_price, amount: l.amount })),
     payee_name: r.payee_name, bank_name: r.bank_name, account_name: r.account_name, account_name_differs: nameDiffers(r.payee_name, r.account_name),
     duplicate_confirmed_at: r.duplicate_confirmed_at,
+    source: "hub", workbook_ref: null, original_text: null, payment_method: null, note: null,
     account_number: own || finance(u) || !r.account_number ? r.account_number : `••••••${r.account_number.slice(-4)}`,
     uses_profile_account: r.uses_profile_account, invoice: r.invoice, needed_on: null, requisition_id: r.requisition_id, requisition_number: reqnOf(r)?.number ?? null,
     workflow_instance_id: r.wid, budget_remaining: left.line === null ? null : m(left.line), department_remaining: left.dept === null ? null : m(left.dept),
@@ -546,7 +547,7 @@ export function expenseInstance(user: string, wid: string): ApprovalInstance | n
 const month = () => isoDaysAgo(0).slice(0, 7);
 const catOut = (c: Cat): ExpenseCategory => {
   const on = REQS.filter((r) => r.category_id === c.id && r.status !== "draft");
-  return { expense_category_id: c.id, name: c.name, type: c.type, description: c.description, active: c.active, created_at: c.created_at, requests: on.length,
+  return { expense_category_id: c.id, name: c.name, type: c.type, description: c.description, active: c.active, created_at: c.created_at, requests: on.length, reserved: null,
     spent_this_month: m(on.filter((r) => r.status === "disbursed" && r.disbursed_at?.startsWith(month())).reduce((a, r) => a + k(r.amount), 0)) };
 };
 route("GET /api/v1/expense-categories", (req) =>

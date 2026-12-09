@@ -74,6 +74,9 @@
  *                                              sheet headed by the field labels; notes are kept on
  *                                              the batch's stats. It throws an AppError for a
  *                                              workbook that is not the one it reads
+ *   readsHidden                                optional, with extract: the workbook's hidden sheets
+ *                                              are read too (sheets carry hidden: true), for a
+ *                                              workbook whose old years are hidden tabs
  */
 const catalog = require("../access/access.catalog");
 
@@ -197,6 +200,8 @@ function defineImporter(spec) {
     fail(key, "create() is required for createMissing fields");
   if (spec.extract !== undefined && typeof spec.extract !== "function")
     fail(key, "extract is a function of the workbook's sheets");
+  if (spec.readsHidden !== undefined && (spec.readsHidden !== true || typeof spec.extract !== "function"))
+    fail(key, "readsHidden is true, beside extract");
   if (IMPORTERS.has(key) && IMPORTERS.get(key) !== spec)
     fail(key, "already registered");
   IMPORTERS.set(key, Object.freeze({ options: {}, ...spec }));

@@ -168,7 +168,7 @@ target_id, before }`. Track A builds both; the roster loader runs the same impor
 | Route | Permission |
 |---|---|
 | `GET /imports/importers`, `/importers/:key/template` | the importer's own (`people` create for staff), checked in the service |
-| `POST /imports`, `PUT /imports/:id/mapping`, `PUT /imports/:id/values`, `POST /imports/:id/preview`, `/commit`, `/revert` | the same |
+| `POST /imports`, `PUT /imports/:id/mapping`, `PUT /imports/:id/values`, `PUT /imports/:id/choices`, `POST /imports/:id/preview`, `/commit`, `/revert` | the same |
 | `GET /imports/:id/values` (Map Values) | the importer's own |
 | `GET /imports/:id`, `/imports/:id/rows`, `/imports/:id/report` | the importer's own, or `settings` view |
 | `GET /imports` (history) | `settings` view |
@@ -203,6 +203,19 @@ small additions came with it: a reference may say `missing: "leave"` (an unmatch
 field empty, as a note on the row, not an error: a lead owner nobody holds), and `write()` may answer
 `notes` the row shows as warnings. An importer without Map Values fields has no such step; the wizard
 shows it only when its importer declares one.
+
+**Choices on a row** (09/12/2026, JBS Praxis; `docs/guides/expenses.md` §6.9 rule 7): a row the
+importer cannot write without the person's word (an amount that differs from the hub's record, a
+likely duplicate) is refused with a problem carrying `choice: true` and the importer's two labels
+(`choice_labels`, the expenses importer's Keep File and Keep Hub). `PUT /imports/:id/choices`
+(`ImportChoices`: `{ choices: { "<row number>": "file" | "system" } }`) keeps them on
+`import_batch.options.choices` (no migration: options is jsonb), only for rows of the file, and puts
+a previewed batch back to `mapped`, so it is previewed again before it commits. The run hands the
+importer `ctx.choiceOf(row_number)`: `file`, `system` or null. An importer that never asks is
+unchanged. Two smaller additions came with it: `write()` may answer `diff` (`{ field: [before,
+after] }`), which the row shows as its change on the preview, and an importer with `extract` may
+say `readsHidden: true` to read the workbook's hidden sheets as well (`readSheets({ hidden })` in
+`shared/spreadsheet/parse.js`; MyCity's expenditure sheet hides its 2025 tab).
 
 The `documents` module mounts at the API root, because an employee's documents are read where the
 employee is (`/employees/:id/documents`) while `src/modules/organisation/` is track A's.
@@ -1273,6 +1286,7 @@ screen.
 
 ## 14 · Change log
 
+- 09/12/2026 · JP · Choices on a row (§5): an importer may refuse a row until the person picks one of two answers on it (`choice: true`, `choice_labels`), kept with `PUT /imports/:id/choices` on the batch's options and read as `ctx.choiceOf(row_number)`; the batch is previewed again. First used by the Expenses Workbook importer's Keep File and Keep Hub (`expenses.md` §6.9 rule 7).
 - 07/12/2026 · JP · System Health faults of 03/12 to 07/12/2026, with JBS Praxis's answers. The vault: an image from outside over the pipeline's 50 megapixels (unchanged) is refused at the door from its header (`images.assertWithinLimit`, 413), or kept on its mail as `refused` (`vault.store`'s `keep_refused`); one refused by the pipeline after a clean scan (too large, damaged) becomes `refused` (`0520`, the contract's `DocumentScanStatus`) instead of failing its `media-scan` job ten times and staying "still being checked"; nothing serves or reads a refused file (`DOCUMENT_REFUSED`, 410), its job settles and `document.scanned` carries `refused`. Files already left pending are scanned once more by `scripts/ops/recheck-scans.js`. The pool opens every connection with `jit=off` (`config/db.js`): PostgreSQL compiled the Document Centre's list for seconds before running it in milliseconds (`document-centre.md` §6.3). §11. Test: `worker.test.js`.
 - 07/12/2026 · JP · Upload limits (JBS Praxis: "most proposals are way higher" than 25 MB). Staff `document` (was 15 MB) and `attachment` (was 25 MB) uploads take 50 MB, and `UPLOAD_HARD_CAP` is 50 MB; the proxy's `client_max_body_size` is 60 MB (`ops/nginx/mycity.conf`, `PROXY_BODY_CAP`; a release does not install it, `docs/runbooks/proxy.md` §3). `middleware/upload.js` now lets multer stop reading at the purpose's own cap, and a route may narrow its purpose with `cap` (never widen): the Upload Documents page keeps 15 MB (`ONBOARDING_FILE_CAP`) and a mail attachment 25 MB (`MAIL_ATTACHMENT_CAP`). What a stranger sends stays within `SCANNED_UPLOAD_CAP` (25 MB, what clamd reads): the Apply form's CV (10 MB), an assessment's file answer (25 MB) and the Upload Documents page are unchanged. `UploadField` takes 50 MB unless set; the Composer, the photo fields, the check-in evidence field and the public assessment name their own limits. `tests/unit/upload-limits.test.js` holds nginx, the hard cap and the stranger caps together (BACKEND_STRUCTURE §5.2).
 

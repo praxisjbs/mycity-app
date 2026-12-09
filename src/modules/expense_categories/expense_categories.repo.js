@@ -8,10 +8,10 @@
  */
 const { pageQuery, orderBy, TOTAL_COL } = require("../../shared/http/paged");
 
-const COLUMNS = "expense_category_id, code, name, type, description, active, created_at";
+const COLUMNS = "expense_category_id, code, name, type, description, active, reserved, created_at";
 
 const ROWS = `
-  SELECT c.expense_category_id, c.name, c.type, c.description, c.active, c.created_at,
+  SELECT c.expense_category_id, c.name, c.type, c.description, c.active, c.reserved, c.created_at,
          COALESCE((SELECT sum(er.amount) FROM expense_request er
                     WHERE er.expense_category_id = c.expense_category_id AND er.status = 'disbursed'
                       AND (er.disbursed_at AT TIME ZONE 'Africa/Lagos')::date >= $1::date
@@ -21,7 +21,7 @@ const ROWS = `
          search_fold(c.name || ' ' || COALESCE(c.description, '')) AS haystack
     FROM expense_category c`;
 
-const OUT = "v.expense_category_id, v.name, v.type, v.description, v.active, v.spent_this_month, v.requests, v.created_at";
+const OUT = "v.expense_category_id, v.name, v.type, v.description, v.active, v.reserved, v.spent_this_month, v.requests, v.created_at";
 
 /** The SQL for each field ExpenseCategoryListQuery allow-lists; the first is the default. */
 const SORTS = { name: "lower(v.name)", spent_this_month: "v.spent_this_month", created_at: "v.created_at" };
@@ -29,11 +29,13 @@ const SORTS = { name: "lower(v.name)", spent_this_month: "v.spent_this_month", c
 /**
  * One page of categories.
  * @param {{query: Function}} db
- * @param {{active?: boolean, type?: string, q?: string, page?: number, sort?: object}} query
+ * `requestable` keeps only those a person may name on a new request: active and not reserved
+ * (Salaries is recorded by code, guide §6.7 rule 4).
+ * @param {{active?: boolean, requestable?: boolean, type?: string, q?: string, page?: number, sort?: object}} query
  * @param {string} monthStart  the first day of this month in Lagos, YYYY-MM-DD
  */
 function list(db, query, monthStart) {
-  const params = [monthStart, query.active === undefined ? null : query.active, query.type || null, query.q || null];
+  const params = [monthStart, query.active === undefined ? null : query.active, query.type || null, query.q || null, query.requestable === true];
   return pageQuery(
     db,
     `SELECT ${OUT}, ${TOTAL_COL}
@@ -41,6 +43,7 @@ function list(db, query, monthStart) {
       WHERE ($2::boolean IS NULL OR v.active = $2)
         AND ($3::text IS NULL OR v.type = $3)
         AND ($4::text IS NULL OR v.haystack LIKE '%' || search_fold($4) || '%')
+        AND (NOT $5::boolean OR (v.active AND v.reserved IS NULL))
       ORDER BY ${orderBy(query, SORTS, "v.expense_category_id")}`,
     params,
     query,
@@ -115,10 +118,40 @@ async function update(client, id, patch) {
   return rows[0] || null;
 }
 
-/** Whether a category is offered on a new request. */
-async function isActive(db, id) {
-  const { rows } = await db.query("SELECT active FROM expense_category WHERE expense_category_id = $1", [id]);
-  return rows[0] ? rows[0].active === true : null;
+/** Whether a category is offered on a new request, and what it is reserved for; null when none. */
+async function offerOf(db, id) {
+  const { rows } = await db.query("SELECT active, reserved FROM expense_category WHERE expense_category_id = $1", [id]);
+  return rows[0] ? { active: rows[0].active === true, reserved: rows[0].reserved } : null;
 }
 
-module.exports = { list, get, getRow, clash, count, lockTable, insert, update, isActive };
+/** The category reserved for `key` ("salaries"), or null. */
+async function reservedRow(db, key) {
+  const { rows } = await db.query(`SELECT ${COLUMNS} FROM expense_category WHERE reserved = $1`, [key]);
+  return rows[0] || null;
+}
+
+/**
+ * Put in the reserved category once: the unique index on `reserved` makes two callers add it
+ * once. A category already named the same takes the reservation instead of a second row.
+ */
+async function insertReserved(client, { key, code, name, type }) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('expense_category.reserved'))");
+  const had = await reservedRow(client, key);
+  if (had) return { row: had, made: false };
+  const { rows: same } = await client.query(
+    `UPDATE expense_category SET reserved = $1, active = true, updated_at = now()
+      WHERE (code = $2 OR lower(name) = lower($3)) AND reserved IS NULL
+      RETURNING ${COLUMNS}`,
+    [key, code, name],
+  );
+  if (same[0]) return { row: same[0], made: false, claimed: true };
+  const { rows } = await client.query(
+    `INSERT INTO expense_category (code, name, type, reserved)
+     VALUES ($1, $2, $3, $4)
+     RETURNING ${COLUMNS}`,
+    [code, name, type, key],
+  );
+  return { row: rows[0], made: true };
+}
+
+module.exports = { list, get, getRow, clash, count, lockTable, insert, update, offerOf, reservedRow, insertReserved };

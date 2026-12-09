@@ -32,7 +32,7 @@ jest.mock("../../src/jobs/queues", () => ({
 }));
 
 const { rebuild } = require("./helpers/schema");
-const { annualWithoutCover } = require("./helpers/leave");
+const { annualWithoutCover, workingWeekAhead } = require("./helpers/leave");
 const { createAdmin } = require("../../scripts/db/create-admin");
 const { buildApp } = require("../../src/app");
 const outbox = require("../../src/shared/events/outbox");
@@ -375,15 +375,12 @@ describeDb("Praxis AI action cards against the real migrations", () => {
   describe("the attack scaffold: a card is refused with nothing run when (decisions 16, 19)", () => {
     const annualType = async () => (await as("staff").get("/leave/types?active=true")).body.data.find((t) => t.code === "annual").leave_type_id;
     /** A day two weeks ahead on a weekday, `plus` days later. */
-    const weekday = (plus = 0) => {
-      const d = new Date(Date.now() + 14 * 86_400_000);
-      while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
-      return new Date(d.getTime() + plus * 86_400_000).toISOString().slice(0, 10);
-    };
+    let week = null;
+    const weekday = async (plus = 0) => (week || (week = await workingWeekAhead(pool, 2)))[plus];
 
     test("it names the person's own leave request, however they hold approve", async () => {
       const annual = await annualType();
-      const own = await as("ops").post("/ess/leave").send({ leave_type_id: annual, starts_on: weekday(0), ends_on: weekday(0), reason: "A day off" });
+      const own = await as("ops").post("/ess/leave").send({ leave_type_id: annual, starts_on: await weekday(0), ends_on: await weekday(0), reason: "A day off" });
       expect(own.status).toBe(201);
       script(say({ text: "Approve mine.", action: { key: "leave.approve", values: { leave_request_ids: [own.body.leave_request_id] }, suggested: false } }));
       const asked = await ask("ops", { question: "Approve my own leave.", shows: ["cards"] });
@@ -397,7 +394,7 @@ describeDb("Praxis AI action cards against the real migrations", () => {
 
     test("it names an action the person's grant does not reach: never offered, never drawn (a request outside a manager's scope on a bulk card is ai-actions-leave's case)", async () => {
       const annual = await annualType();
-      const theirs = await as("staff").post("/ess/leave").send({ leave_type_id: annual, starts_on: weekday(1), ends_on: weekday(1), reason: "A day off" });
+      const theirs = await as("staff").post("/ess/leave").send({ leave_type_id: annual, starts_on: await weekday(1), ends_on: await weekday(1), reason: "A day off" });
       expect(theirs.status).toBe(201);
       // A member of staff holds no people approve: the action was never offered, and a card the model names anyway is refused at the draft.
       const sent = script(say({ text: "Approve it.", action: { key: "leave.approve", values: { leave_request_ids: [theirs.body.leave_request_id] }, suggested: false } }));

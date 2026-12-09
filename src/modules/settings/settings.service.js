@@ -317,6 +317,7 @@ const DOC_LABELS = Object.freeze({
   proposal: "Proposal",
   agreement: "Agreement",
   expense: "Expense Request",
+  expense_workbook: "Expenses Workbook",
   requisition: "Requisition",
   disbursement: "Disbursement",
   budget: "Budget",

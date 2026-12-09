@@ -52,6 +52,12 @@ const ExpenseStatus = z.enum([
 /** Who the money goes to. Staff may use the bank account on their employee record. */
 const PayeeType = z.enum(["staff", "vendor", "partner", "task_team"]);
 
+/** Where a request came from (guide §6.9, §6.10): raised in the hub, imported from the workbook, or recorded by Payroll. */
+const ExpenseSource = z.enum(["hub", "workbook", "payroll"]);
+
+/** How a paid expense recorded from the workbook was paid. */
+const PaymentMethod = z.enum(["bank_transfer", "cash", "card", "other"]);
+
 /** A query-string boolean: "true" or "false". */
 const flag = z.enum(["true", "false"]).transform((v) => v === "true");
 
@@ -143,6 +149,14 @@ const ExpenseRequest = ExpenseRow.extend({
   rejected_at: isoDateTime.nullable(),
   cancelled_at: isoDateTime.nullable(),
   created_at: isoDateTime,
+  /** Raised in the hub, or recorded from the workbook or by Payroll (From Workbook, From Payroll). */
+  source: ExpenseSource,
+  /** The reference a workbook row took (W0012-001), kept beside its EXP number. */
+  workbook_ref: z.string().nullable(),
+  /** The workbook's description as typed, before it was cleaned. */
+  original_text: z.string().nullable(),
+  payment_method: PaymentMethod.nullable(),
+  note: z.string().nullable(),
 }).strict();
 
 const ExpenseListQuery = listQuery(
@@ -159,6 +173,8 @@ const ExpenseListQuery = listQuery(
     disbursed_from: isoDate.optional(),
     /** Approved This Month on Approvals: requests the reader approved at their stage on or after this Lagos day. */
     approved_by_me_from: isoDate.optional(),
+    /** Recorded on Disbursements: true for what the expenses workbook or Payroll recorded, false for requests raised in the hub. */
+    recorded: flag.optional(),
   },
   ["submitted_at", "amount", "number", "created_at"],
 );
@@ -382,7 +398,78 @@ const ExpenseRequestFromInvoice = ExpenseFields.extend({
   confirm_duplicate: confirmDuplicate,
 }).strict();
 
+/* ------------------------------------------------------------------ *
+ * The expenses workbook (guide §6.9)
+ * ------------------------------------------------------------------ */
+
+/** A workbook row's reference: an EXP number from the hub, or the reference its download gave it. */
+const workbookRef = z.string().trim().max(40).regex(/^[A-Za-z0-9-]+$/, "Not a reference");
+
+/**
+ * One row of the Expenses Workbook importer (expenses.import.js): a paid expense, as the workbook and
+ * MyCity's own expenditure sheet hold it, once cleaned. Department, Category and Project are names as
+ * the file writes them, matched (or mapped on Map Values) by the importer; `row_key` is the row's
+ * fingerprint, made by the importer for a row with no Ref.
+ */
+const ExpenseImportRow = z
+  .object({
+    ref: workbookRef.optional(),
+    row_key: optionalText(400),
+    paid_on: isoDate,
+    payee_name: text(150),
+    payee_type: PayeeType.optional(),
+    department: optionalText(120),
+    category: text(500),
+    purpose: text(200),
+    amount: money.refine((v) => Number(v) > 0, "Amount above zero"),
+    payment_method: PaymentMethod.optional(),
+    project: optionalText(150),
+    note: optionalText(500),
+    original_text: optionalText(2000),
+    items: optionalText(2000),
+    /** What the import noticed on the row ("Date read as 4 December 2025"), shown as notes, never kept. */
+    checks: optionalText(1000),
+  })
+  .strict();
+
+/** Suggest Categories on the import's Map Values: the descriptions the keyword rules could not place. */
+const ExpenseWorkbookCategoryHint = z
+  .object({ values: z.array(text(500)).min(1).max(25) })
+  .strict();
+
+/** A model's pick for each description, by its place in the list; never kept. */
+const ExpenseWorkbookCategoryPick = z
+  .object({
+    picks: z.array(z.object({ index: z.number().int().min(0).max(24), category: z.string().nullable() }).strict()).max(25),
+  })
+  .strict();
+
+/** Suggest Categories' answer: a category offered on a request for each description, or none. */
+const ExpenseWorkbookCategorySuggestions = z
+  .object({
+    available: z.boolean(),
+    reason: z.enum(["off", "limit", "error"]).nullable(),
+    suggestions: z.array(
+      z
+        .object({
+          value: z.string(),
+          /** The category's id, or "reserved:salaries" for Salaries before it is first used (Map Values' own value). */
+          expense_category_id: z.string().max(60).nullable(),
+          category: z.string().nullable(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 const TABLES = {
+  ExpenseImportRow: {
+    table: null,
+    reason: "one row of the expenses workbook as the importer reads it; recorded as a paid expense_request through expenses.service",
+  },
+  ExpenseWorkbookCategoryHint: { table: null, reason: "the descriptions Suggest Categories reads; never kept" },
+  ExpenseWorkbookCategoryPick: { table: null, reason: "a model's pick of categories, never kept" },
+  ExpenseWorkbookCategorySuggestions: { table: null, reason: "Suggest Categories' answer for Map Values, never kept" },
   ExpenseBankListQuery: { table: null, reason: "list controls for the banks New Request suggests" },
   ExpenseBank: { table: null, reason: "a bank New Request suggests: a common bank, or one a request named, and how many name it" },
   ExpenseBankPage: { table: null, reason: "a page of the banks New Request suggests" },
@@ -585,6 +672,12 @@ module.exports = {
   TABLES,
   ExpenseStatus,
   PayeeType,
+  ExpenseSource,
+  PaymentMethod,
+  ExpenseImportRow,
+  ExpenseWorkbookCategoryHint,
+  ExpenseWorkbookCategoryPick,
+  ExpenseWorkbookCategorySuggestions,
   ExpenseLine,
   ExpenseRow,
   ExpenseRequest,

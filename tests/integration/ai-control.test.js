@@ -256,6 +256,7 @@ describeDb("AI Control against the real migrations", () => {
         "agreement-document-read",
         "expense-duplicate-check",
         "expense-category-suggest",
+        "expense-workbook-categorise",
         "jd-draft",
         "vacancy-follow-ups",
         "screening-questions",

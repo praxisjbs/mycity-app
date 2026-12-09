@@ -62,6 +62,11 @@ const STAGING_STAMP = "FFDA1E10";
  * @property {boolean} [wrap]    Wrap text in data cells (long reason strings).
  * @property {boolean} [emphasis] Data-cell font in the brand primary (the
  *                                "why not imported" column of an import error file).
+ * @property {(row: number) => string} [blankFormula] In a protected sheet's blank rows, the
+ *                                formula this column holds (a reference made as the row is
+ *                                filled); the cell stays locked.
+ * @property {{type: "date"}|{type: "decimal", min: number}} [validate] In a protected sheet's
+ *                                blank rows: a date, or a number at least `min`.
  */
 
 /** numFmt + coercion for one column format. */
@@ -346,6 +351,54 @@ function addReferenceSheet(wb, colors, blocks) {
   return refLetters;
 }
 
+/**
+ * A sheet whose rows are kept as they were written, with blank rows below them to fill: the
+ * written rows and the header locked, the blank rows open except a column with a formula, each
+ * blank row's validations set. Protected with no password: the lock keeps columns and rows where
+ * the import expects them, it is not a secret.
+ */
+function protectWithBlankRows(ws, sheet, written) {
+  const first = written + 2;
+  const last = first + sheet.blankRows - 1;
+  sheet.columns.forEach((c, i) => {
+    const letter = ws.getColumn(i + 1).letter;
+    for (let r = first; r <= last; r += 1) {
+      const cell = ws.getCell(`${letter}${r}`);
+      if (typeof c.blankFormula === "function") {
+        cell.value = { formula: c.blankFormula(r) };
+        continue;
+      }
+      cell.protection = { locked: false };
+      if (c.validate && c.validate.type === "date")
+        cell.dataValidation = {
+          type: "date",
+          operator: "greaterThan",
+          allowBlank: true,
+          formulae: [new Date(Date.UTC(2000, 0, 1))],
+          showErrorMessage: true,
+          errorStyle: "stop",
+          error: "Type a date, like 04/12/2025.",
+        };
+      else if (c.validate && c.validate.type === "decimal")
+        cell.dataValidation = {
+          type: "decimal",
+          operator: "greaterThanOrEqual",
+          allowBlank: true,
+          formulae: [c.validate.min],
+          showErrorMessage: true,
+          errorStyle: "stop",
+          error: "Type an amount above zero.",
+        };
+    }
+  });
+  ws.protect(undefined, {
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+    formatColumns: true,
+    autoFilter: true,
+  });
+}
+
 /* ── Builder ─────────────────────────────────────────────────────────────── */
 
 /**
@@ -354,7 +407,10 @@ function addReferenceSheet(wb, colors, blocks) {
  * @param {Object} opts
  * @param {{name:string, title?:string, columns:ColumnSpec[], rows?:Object[],
  *          sample?:Object, validateRows?:number,
- *          freeze?:{x?:number, y?:number}}[]} opts.sheets
+ *          freeze?:{x?:number, y?:number}, blankRows?:number}[]} opts.sheets
+ *        `blankRows`: the sheet is protected without a password (as the Reference sheet is):
+ *        its header and written rows locked, then this many blank rows to fill, each column's
+ *        `validate` and `blankFormula` applied to them.
  * @param {{title:string, values:(string[]|[string,string][])[]}[]} [opts.reference]
  * @param {Object} [opts.context]  from workbookContext()
  * @param {boolean} [opts.cover]   Emit a Cover sheet first. Reports use it;
@@ -484,6 +540,7 @@ async function buildWorkbook({
       }
     }
 
+    if (sheet.blankRows) protectWithBlankRows(ws, sheet, dataRows);
     packageSheet(ws, sheet.title || sheet.name, ctx, sheet.columns.length);
   }
 

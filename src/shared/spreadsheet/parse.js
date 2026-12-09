@@ -230,12 +230,13 @@ function gridCell(v) {
   return t === "" ? null : t;
 }
 
-async function xlsxGrids(buffer) {
+async function xlsxGrids(buffer, { hidden = false } = {}) {
   const wb = await loadWorkbook(buffer);
   const sheets = [];
   let total = 0;
   for (const ws of wb.worksheets) {
-    if (ws.state && ws.state !== "visible") continue;
+    const isHidden = Boolean(ws.state && ws.state !== "visible");
+    if (isHidden && !hidden) continue;
     if (isGuidance(ws)) continue;
     if (ws.columnCount > MAX_COLS)
       throw tooLarge(`more than ${MAX_COLS} columns on "${ws.name}"`);
@@ -256,24 +257,27 @@ async function xlsxGrids(buffer) {
     sheets.push({
       name: ws.name,
       rows: trimGrid(Array.from(rows, (r) => r || [])),
+      ...(isHidden ? { hidden: true } : {}),
     });
   }
   return sheets;
 }
 
 /**
- * Every visible data sheet of an upload as a grid.
- * @param {{buffer: Buffer, filename?: string}} file
+ * Every visible data sheet of an upload as a grid; with `hidden`, the hidden sheets too, each
+ * marked `hidden: true` (an importer that reads a workbook as the business keeps it, whose old
+ * years are hidden tabs).
+ * @param {{buffer: Buffer, filename?: string, hidden?: boolean}} file
  * @returns {Promise<{format: "xlsx"|"csv", sheets: Array<{name: string, rows: Array<Array<*>>}>}>}
  */
-async function readSheets({ buffer, filename = "" }) {
+async function readSheets({ buffer, filename = "", hidden = false }) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0)
     throw new AppError("FILE_REQUIRED", "The file is empty", 422);
   if (buffer.length > XLSX_MAX_BYTES)
     throw tooLarge(`over ${XLSX_MAX_BYTES / 1024 / 1024} MB`);
   const type = sniff(buffer, filename);
   if (type.ext === "xlsx")
-    return { format: "xlsx", sheets: await xlsxGrids(buffer) };
+    return { format: "xlsx", sheets: await xlsxGrids(buffer, { hidden }) };
   if (
     type.ext === "csv" ||
     (type.kind === "text" && /\.csv$/i.test(filename))

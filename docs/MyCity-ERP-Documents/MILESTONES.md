@@ -1285,8 +1285,12 @@ build plan and its seventeen decisions `docs/handoff/m8-expenses.md`.
   Projects, Budgets, Categories. Records open in the shared Modal on desktop too (F31 amended).
 - **Categories are entered by MyCity (A26)**: an Add Suggested Categories button offers twelve
   defaults drawn from MyCity's expenditure sheet; no reference seed holds them.
-- **Nothing is imported** from MyCity's expenditure sheet; budget versus actual starts from the
-  first budget MyCity sets.
+- **MyCity's expenditure sheet is imported, and the expenses workbook stays a second way in**
+  (JBS Praxis, 09/12/2026, replacing "Nothing is imported"): Download Workbook gives every expense
+  in the hub in a branded, locked workbook whose new rows number themselves; Import Workbook reads
+  it and the old sheet, cleans names and categories, and enters nothing twice. Each month's net
+  salaries are an expense under the reserved Salaries category, recorded when Payroll marks the
+  month paid (`docs/guides/expenses.md` §6.9, §6.10).
 
 ### The closest match in the audit
 

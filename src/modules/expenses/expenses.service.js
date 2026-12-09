@@ -33,6 +33,7 @@ const { emit } = require("../../shared/events/emit");
 const numbering = require("../../shared/numbering/numbering");
 const m = require("../../shared/money/money");
 const lagos = require("../../shared/time/lagos");
+const { formatMonth } = require("../../shared/time/day-first");
 const engine = require("../../shared/workflow/engine");
 const approvers = require("../../shared/workflow/approvers");
 const vault = require("../../shared/documents/vault");
@@ -131,7 +132,7 @@ const COMMON_BANKS = [
 /** GET /expenses/banks: the common banks and the ones requests have named, most used first, narrowed by `q`. */
 const banks = (query) => repo.banks(pool, query, COMMON_BANKS);
 
-const listMine = (employeeId, query) => repo.list(pool, { ...newestFirst(query), employee_id: employeeId }, ALL);
+const listMine = (employeeId, query) => repo.list(pool, { ...newestFirst(query), employee_id: employeeId, hub_only: true }, ALL);
 
 /**
  * GET /expenses/mine/budget-check: the budget New Request would count against if it were sent today
@@ -365,6 +366,9 @@ const HISTORY_LABEL = Object.freeze({
   "requisition.rejected": "Requisition rejected by the CEO",
   "disbursement.recorded": "Paid",
   "disbursement.reference_added": "Bank reference added",
+  "expense_request.recorded": "Recorded as paid",
+  "expense_request.amount_changed": "Amount changed by import",
+  "expense_request.archived": "Taken back by revert",
 });
 
 /** A request's history on its modal, for a reader who may open it, 25 a page (audit F3). */
@@ -781,6 +785,185 @@ async function markDisbursedIn(client, id) {
 }
 
 /* ------------------------------------------------------------------ *
+ * Recorded expenses (guide §6.9, §6.10): paid already, from the expenses workbook or from Payroll.
+ * Recorded `disbursed`, dated the day paid, so budgets, summaries and the monthly report count them
+ * as they count a payment. No approval opens: the money has gone.
+ * ------------------------------------------------------------------ */
+
+/** Noon in Lagos on the day paid: the moment a recorded expense is sent, approved and paid. */
+const paidAt = (day) => `${day}T12:00:00+01:00`;
+
+const LINE_MAX = 2000;
+
+/**
+ * Record a paid expense in the caller's transaction (the workbook importer's write, Payroll's month).
+ * `input.items` lists what a lump payment paid for: one line holds them all. A reserved category
+ * (Salaries) is allowed here, as these are recorded by code.
+ * @param {object} actor  who imports, or who pressed Mark Paid
+ * @param {{paid_on: string, payee_name: string, payee_type: string, department_id?: string|null,
+ *          expense_category_id: string, purpose: string, amount: string, payment_method?: string|null,
+ *          project_id?: string|null, note?: string|null, original_text?: string|null, items?: string[]|null,
+ *          workbook_ref?: string|null, source_key?: string|null}} input
+ * @param {{source: "workbook"|"payroll", employee_id?: string, private_amount?: boolean}} opts
+ * @returns {Promise<object>} the stored row
+ */
+async function recordPaidIn(client, actor, input, { source, employee_id: employeeId = null, private_amount: privateAmount = false }) {
+  if (!["workbook", "payroll"].includes(source)) throw new Error(`recordPaidIn: source ${source}`);
+  await categories.assertOffered(client, input.expense_category_id, null, { reserved: true });
+  if (input.department_id && !(await repo.departmentExists(client, input.department_id)))
+    throw invalid("DEPARTMENT_UNKNOWN", "Pick a department from the list", { department_id: ["Not a department"] });
+  if (input.project_id && !(await repo.projectOf(client, input.project_id)))
+    throw invalid("PROJECT_UNAVAILABLE", "Pick a project from the list", { project_id: ["Not a project"] });
+  if (input.paid_on > lagos.today())
+    throw invalid("PAID_IN_THE_FUTURE", "The day paid cannot be in the future", { paid_on: ["Date too late"] });
+  const amount = m.toWire(m.money(input.amount));
+  if (!m.money(amount).greaterThan(0)) throw invalid("EXPENSE_TOTAL_NOT_POSITIVE", "The amount must be above zero", { amount: ["Above zero"] });
+  const requester = employeeId || (await requesterOf(client, actor)).employee_id;
+  const counted = await budget.check(client, { department_id: input.department_id || null, expense_category_id: input.expense_category_id, amount }, input.paid_on);
+  const { number } = await numbering.allocate(client, "expense");
+  const at = paidAt(input.paid_on);
+  const row = await repo.insertRecorded(client, {
+    number,
+    employee_id: requester,
+    currency: "NGN",
+    status: "disbursed",
+    source,
+    workbook_ref: input.workbook_ref || null,
+    source_key: input.source_key || null,
+    original_text: input.original_text || null,
+    payment_method: input.payment_method || null,
+    note: input.note || null,
+    budget_line_id: counted.budget_line_id,
+    over_budget: counted.over_budget,
+    submitted_at: at,
+    approved_at: at,
+    authorised_at: at,
+    disbursed_at: at,
+    purpose: input.purpose,
+    expense_category_id: input.expense_category_id,
+    project_id: input.project_id || null,
+    department_id: input.department_id || null,
+    needed_on: null,
+    amount,
+    payee_type: input.payee_type,
+    uses_profile_account: false,
+    payee_name: input.payee_name,
+    bank_name: null,
+    account_name: null,
+    account_number: null,
+    invoice_document_id: null,
+  });
+  const items = Array.isArray(input.items) && input.items.length ? input.items : null;
+  const description = (items ? items.join("\n") : input.purpose).slice(0, LINE_MAX);
+  await repo.replaceLines(client, row.expense_request_id, [{ description, quantity: "1", unit_price: amount, amount }]);
+  await countIn(client, [counted.budget_line_id]);
+  // Payroll's privacy rule (payroll.md §6.13): a month's salaries travel in no event's payload.
+  const facts = privateAmount ? { ...payloadOf(row), amount: undefined } : payloadOf(row);
+  await emit(client, {
+    key: EVENTS.EXPENSE_REQUEST_RECORDED,
+    entity: { type: "expense", id: row.expense_request_id },
+    actor,
+    after: { status: "disbursed", source, workbook_ref: row.workbook_ref, over_budget: counted.over_budget },
+    payload: { ...facts, source, paid_on: input.paid_on },
+  });
+  return row;
+}
+
+/** A recorded expense, locked; refused unless the workbook recorded it and it is still paid. */
+async function lockRecorded(client, id) {
+  const row = await repo.lock(client, id);
+  if (!row) throw notFound();
+  if (row.source !== "workbook" || row.status !== "disbursed")
+    throw new AppError("EXPENSE_NOT_FROM_WORKBOOK", "Change it on the hub", 409, { amount: ["Change it on the hub"] });
+  return row;
+}
+
+/** Keep File on a changed amount (guide §6.9 rule 7), or a revert putting the amount back. */
+async function changeRecordedAmountIn(client, actor, id, amount) {
+  const before = await lockRecorded(client, id);
+  const next = m.toWire(m.money(amount));
+  if (!m.money(next).greaterThan(0)) throw invalid("EXPENSE_TOTAL_NOT_POSITIVE", "The amount must be above zero", { amount: ["Above zero"] });
+  if (m.compare(before.amount, next) === 0) return before;
+  const after = await repo.setRecordedAmount(client, id, next);
+  await countIn(client, [after.budget_line_id]);
+  await emit(client, {
+    key: EVENTS.EXPENSE_REQUEST_AMOUNT_CHANGED,
+    entity: { type: "expense", id },
+    actor,
+    before: { amount: m.toWire(before.amount) },
+    after: { amount: next },
+    payload: payloadOf(after, { before_amount: m.toWire(before.amount) }),
+  });
+  return after;
+}
+
+/** A workbook import reverted: what it recorded is cancelled and recounted (guide §6.9 rule 8). */
+async function archiveRecordedIn(client, actor, id) {
+  await lockRecorded(client, id);
+  const row = await repo.archiveRecorded(client, id);
+  if (!row) return null;
+  await countIn(client, [row.budget_line_id]);
+  await emit(client, {
+    key: EVENTS.EXPENSE_REQUEST_ARCHIVED,
+    entity: { type: "expense", id },
+    actor,
+    before: { status: "disbursed" },
+    after: { status: "cancelled" },
+    payload: payloadOf(row),
+  });
+  return row;
+}
+
+/** "Salaries · March 2026". */
+const salariesPurpose = (period) => `Salaries · ${formatMonth(period)}`;
+
+/**
+ * Payroll marked a run paid (`payroll_run.paid`, after commit): its month's net paid recorded once,
+ * as one request under Salaries (guide §6.10). Nothing when the run's month is already recorded
+ * (its own key), or when the workbook already brought salaries for the month paid.
+ * @returns {Promise<{recorded: boolean, reason?: string, expense_request_id?: string}>}
+ */
+async function recordSalariesFromRun(runId, actorUserId, db = pool) {
+  if (!runId) return { recorded: false, reason: "no_run" };
+  const run = await require("../payroll/payroll.service").netPaidOf(db, runId);
+  if (!run) return { recorded: false, reason: "not_paid" };
+  if (!m.money(run.net_total).greaterThan(0)) return { recorded: false, reason: "nothing_paid" };
+  return tx(async (client) => {
+    const key = `payroll:${run.payroll_run_id}`;
+    // Two copies of the event, or two workers, record the month once.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+    if (await repo.matchBySourceKey(client, key)) return { recorded: false, reason: "already_recorded" };
+    const month = run.paid_on.slice(0, 7);
+    const fromWorkbook = await repo.salariesOfMonth(client, month, "workbook");
+    if (fromWorkbook) return { recorded: false, reason: "workbook_month", expense_request_id: fromWorkbook.expense_request_id };
+    const employeeId = (await repo.employeeOfUser(client, actorUserId)) || (await repo.employeeOfUser(client, run.paid_by));
+    if (!employeeId) return { recorded: false, reason: "no_employee" };
+    const actor = { user_id: actorUserId || run.paid_by, employee_id: employeeId };
+    const categoryId = await categories.ensureReserved(client, "salaries", actor);
+    const people = Number(run.headcount) === 1 ? "1 person" : `${run.headcount} people`;
+    const row = await recordPaidIn(
+      client,
+      actor,
+      {
+        paid_on: run.paid_on,
+        payee_name: "Staff payroll",
+        payee_type: "staff",
+        department_id: null,
+        expense_category_id: categoryId,
+        purpose: salariesPurpose(run.period),
+        amount: run.net_total,
+        payment_method: "bank_transfer",
+        note: `Payroll ${run.number}`,
+        items: [`Net pay, ${people}`],
+        source_key: key,
+      },
+      { source: "payroll", employee_id: employeeId, private_amount: true },
+    );
+    return { recorded: true, expense_request_id: row.expense_request_id };
+  });
+}
+
+/* ------------------------------------------------------------------ *
  * Praxis AI's cards (docs/guides/praxis-ai.md §6.11, decision 33): New Request with its first line,
  * Save Request and Add Line, each through create() or update() above. Nothing here writes.
  * ------------------------------------------------------------------ */
@@ -944,6 +1127,11 @@ module.exports = {
   requisitionTotalIn,
   lockPayable,
   markDisbursedIn,
+  recordPaidIn,
+  changeRecordedAmountIn,
+  archiveRecordedIn,
+  recordSalariesFromRun,
+  salariesPurpose,
   countIn,
   refreshOverBudgetIn,
   attachToBudgetIn,
